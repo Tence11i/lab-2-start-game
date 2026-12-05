@@ -1,15 +1,19 @@
 #include <stdio.h>
 #include <windows.h>
+#include <locale.h>
 
+#define MAX_NAME_LEN 32
 #define INV_SLOTS 10
 #define MAX_ITEMS 10
-const char* item_names[MAX_ITEMS] = { "Пусто", "Дерево", "Камень", "Семена", "Железо",
+
+const char item_names[MAX_ITEMS][MAX_NAME_LEN] = {"Пусто", "Дерево", "Камень", "Семена", "Железо",
 							  "Золото", "Алмаз", "Монета", "Факел", "Коса"};
 
 int current_day = 1;
 int current_hour = 8;
-int inventory[INV_SLOTS] = { 0 };		// Инициализация основных переменных
+int inventory[INV_SLOTS] = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };		// Инициализация основных переменных
 
+char name[MAX_NAME_LEN];
 
 void items_id()
 {
@@ -22,13 +26,36 @@ int safeInt() //Защита от дурака для ввода чисел
 	int x;
 	while (scanf("%d", &x) != 1) {
 		printf("Ошибка, введите число: \n");
-		while (getchar() != '\n');
+		int c;
+		while (c = getchar() != '\n' && c != EOF);
 	}
+	int c;
+	while (c = getchar() != '\n' && c != EOF); //дополнительная очистка от \n
 	return x;
+}
+
+void readLine(char* buf, size_t size)
+{
+	if (fgets(buf, (int)size, stdin) == NULL) 
+	{
+		buf[0] = '\0';
+		return;
+	}
+
+	size_t len = strcspn(buf, "\n");
+	if (buf[len] == '\n')
+		buf[len] = '\0'; 
+
+	else
+	{
+		int c;
+		while ((c = getchar()) != '\n' && c != EOF);
+	}
 }
 
 void print_menu()
 {
+	printf("\nЗдравствуйте, %s!\n", name);
 	printf("\n====Меню====\n");
 	printf("Введите номер действия:\n");
 	printf("1. Посмотреть на часы.\n");
@@ -37,6 +64,7 @@ void print_menu()
 	printf("4. Положить предмет в слот.\n");
 	printf("5. Выбросить предмет.\n");
 	printf("6. Любимый ресурс.\n");
+	printf("7. Поиск предмета в инвентаре.\n");
 	printf("0. Выход\n\n");
 }
 
@@ -131,11 +159,53 @@ void fav_item()
 	}
 }
 
-int main()
+void ask_name()
 {
+	printf("Ваше имя: ");
+	readLine(name, sizeof(name));
+}
+
+void search_item()
+{
+	char item_choice[MAX_NAME_LEN];
+	printf("Введите название предмета: ");
+	readLine(item_choice, sizeof(item_choice));
+
+	if (item_choice[0] == '\0') { printf("Нужно было что-то ввести...\n"); return;}
+
+	int id = -1; // пока перебираем варианты
+	for (int i = 0; i < MAX_ITEMS; i++)
+		if (strcmp(item_names[i], item_choice) == 0) { id = i; break; }
+
+	if (id == -1) { printf("Предмета: \"%s\" - нет в каталоге!\n", item_choice); return; }
+
+	int count = 0;
+	for (int num = 0; num < INV_SLOTS; num++)
+		if (inventory[num] == id) count++;
+
+	
+	if (count == 1) printf("Предмет: \"%s\" - содержится в слоте: ", item_choice);
+	else printf("Предмет: \"%s\" - содержится в слотах: ", item_choice);
+
+	// Вывод номеров
+	int printed = 0;
+	for (int num = 0; num < INV_SLOTS; num++)
+	{
+		if (inventory[num] != id) continue; 
+
+		if (printed > 0) printf(", "); 
+		printf("%d", num);
+		printed++;
+	}
+	printf("\n");
+}
+
+int main()
+{	
+	//setlocale(LC_ALL, ".UTF-8");
 	SetConsoleOutputCP(65001); //Без этого вместо русских букв консоль пугает страшными символами
 	SetConsoleCP(65001);
-
+	ask_name();
 
 	int choice;
 
@@ -175,6 +245,10 @@ int main()
 			fav_item();
 			break;
 		
+		case 7:
+			search_item();
+			break;
+
 		default:
 			printf("Нет такого пункта меню.\n"); //На случай введения цифры не соответствующей какому-либо пункту меню
 			break;
