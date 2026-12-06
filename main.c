@@ -32,7 +32,7 @@ int loadItemNames(char item_names[MAX_ITEMS][MAX_NAME_LEN], const char* filename
 	// Сначала заполняем стандартными (names) - так программа не упадет ни при каких проблемах с файлом
 	fillDefaultNames(item_names);
 
-	FILE* f = fopen(filename, "r");
+	FILE *f = fopen(filename, "r");
 	if (f == NULL) 
 	{
 		printf("Предупреждение: файл %s не найден. Используются названия по умолчанию.\n", filename);
@@ -119,6 +119,7 @@ void print_menu()
 	printf("5. Выбросить предмет.\n");
 	printf("6. Любимый ресурс.\n");
 	printf("7. Поиск предмета в инвентаре.\n");
+	printf("8. Записать состояние в дневник фермера.\n");
 	printf("0. Выход\n\n");
 }
 
@@ -254,6 +255,36 @@ void search_item()
 	printf("\n");
 }
 
+void write_diary()
+{
+	FILE* f = fopen("diary.txt", "a");
+
+	if (f == NULL) { printf("Ошибка открытия файла\n"); return; }
+
+	fprintf(f, "Фермер: % s \n", name);
+	fprintf(f, "Время: День %d, %d:00\n", current_day, current_hour);
+	fprintf(f, "Инвентарь:\n");
+
+	// Выводим инвентарь
+	for (int i = 0; i < INV_SLOTS; i++) // Перебор слотов
+	{
+		int id = inventory[i];
+		if (id >= 0 && id < MAX_ITEMS)
+			fprintf(f, "  Слот %d: %s\n", i, item_names[id]);
+	}
+
+	fprintf(f, "\n"); // Пустая строка между записями
+	fclose(f);
+	printf("Запись добавлена\n");
+	printf("Фермер: % s \nВремя: День %d, %d:00\nИнвентарь:\n", name, current_day, current_hour);
+	for (int i = 0; i < INV_SLOTS; i++)
+	{
+		int id = inventory[i];
+		if (id >= 0 && id < MAX_ITEMS)
+			printf("  Слот %d: %s\n", i, item_names[id]);
+	}
+}
+
 int main()
 {	
 	//setlocale(LC_ALL, ".UTF-8");
@@ -302,7 +333,9 @@ int main()
 		case 7:
 			search_item();
 			break;
-
+		case 8:
+			write_diary();
+			break;
 		default:
 			printf("Нет такого пункта меню.\n"); //На случай введения цифры не соответствующей какому-либо пункту меню
 			break;
