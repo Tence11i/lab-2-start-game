@@ -1,19 +1,73 @@
 #include <stdio.h>
 #include <windows.h>
 #include <locale.h>
+#include <string.h>
 
+#define LINE_LEN 128
 #define MAX_NAME_LEN 32
 #define INV_SLOTS 10
 #define MAX_ITEMS 10
 
-const char item_names[MAX_ITEMS][MAX_NAME_LEN] = {"Пусто", "Дерево", "Камень", "Семена", "Железо",
+const char *names[MAX_ITEMS][MAX_NAME_LEN] = {"Пусто", "Дерево", "Камень", "Семена", "Железо",
 							  "Золото", "Алмаз", "Монета", "Факел", "Коса"};
+char item_names[MAX_ITEMS][MAX_NAME_LEN];
 
 int current_day = 1;
 int current_hour = 8;
 int inventory[INV_SLOTS] = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };		// Инициализация основных переменных
 
 char name[MAX_NAME_LEN];
+
+void fillDefaultNames(char item_names[MAX_ITEMS][MAX_NAME_LEN])
+{
+	for (int i = 0; i < MAX_ITEMS; i++) // Перебор строк
+	{
+		strncpy(item_names[i], names[i], MAX_NAME_LEN - 1);
+		item_names[i][MAX_NAME_LEN - 1] = '\0'; // В конце добавляем '\0'
+	}
+}
+
+int loadItemNames(char item_names[MAX_ITEMS][MAX_NAME_LEN], const char* filename)
+{
+	// Сначала заполняем стандартными (names) - так программа не упадет ни при каких проблемах с файлом
+	fillDefaultNames(item_names);
+
+	FILE* f = fopen(filename, "r");
+	if (f == NULL) 
+	{
+		printf("Предупреждение: файл %s не найден. Используются названия по умолчанию.\n", filename);
+		return 0;
+	}
+
+	char line[LINE_LEN];
+	int line_no = 0; // Для ошибок
+
+	while (fgets(line, sizeof(line), f) != NULL)
+	{
+		line_no++;
+		line[strcspn(line, "\r\n")] = '\0'; // Убираем '\n' и '\r' (если файл с Windows) 
+
+		if (line[0] == '\0') continue; // Пропускаем пустые строки
+
+		int id;
+		char name[MAX_NAME_LEN];
+
+		// %d - ID, потом пробел, потом всё до конца строки (максимум 31 символ)
+		if (sscanf(line, "%d %31[^\n]", &id, name) != 2 || id < 0 || id >= MAX_ITEMS)
+			// != 2 - пока считываются 2 значения (id и names). id < 0 || id >= MAX_ITEMS - пока id (0-9)
+		{
+			printf("Ошибка: строка %d в %s не считана - пропущена.\n", line_no, filename);
+			continue;
+		}
+
+		strncpy(item_names[id], name, MAX_NAME_LEN - 1); // Закидываем
+		item_names[id][MAX_NAME_LEN - 1] = '\0'; // В конце добавляем '\0'
+	}
+
+	fclose(f); // Закрываем файл
+	return 1;
+	printf("Текст взят из файла");
+}
 
 void items_id()
 {
@@ -206,7 +260,7 @@ int main()
 	SetConsoleOutputCP(65001); //Без этого вместо русских букв консоль пугает страшными символами
 	SetConsoleCP(65001);
 	ask_name();
-
+	loadItemNames(item_names, "items.txt");
 	int choice;
 
 
