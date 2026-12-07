@@ -3,6 +3,7 @@
 #include <locale.h>
 #include <string.h>
 
+#define MAX_NPCS 50
 #define LINE_LEN 128
 #define MAX_NAME_LEN 32
 #define INV_SLOTS 10
@@ -120,6 +121,7 @@ void print_menu()
 	printf("6. Любимый ресурс.\n");
 	printf("7. Поиск предмета в инвентаре.\n");
 	printf("8. Записать состояние в дневник фермера.\n");
+	printf("9. Проверить расположение жителей\n");
 	printf("0. Выход\n\n");
 }
 
@@ -285,6 +287,100 @@ void write_diary()
 	}
 }
 
+void check_villagers()
+{
+	FILE* f = fopen("input.txt", "r");
+	if (f == NULL)
+	{
+		printf("\nОшибка: не удалось открыть файл input.txt\n");
+		return;
+	}
+
+	char npc_names[MAX_NPCS][MAX_NAME_LEN];      // Список уникальных жителей
+	char npc_locations[MAX_NPCS][MAX_NAME_LEN];   // Их текущие локации
+	int npc_count = 0;
+
+	char line[LINE_LEN];
+	while (fgets(line, sizeof(line), f) != NULL)
+	{
+		line[strcspn(line, "\r\n")] = '\0';
+		if (line[0] == '\0') continue;
+
+		char name_buf[MAX_NAME_LEN];
+		int start_h, end_h;
+		char loc_buf[MAX_NAME_LEN];
+
+		
+		if (sscanf(line, "%31[^;];%d;%d;%31[^\n]", name_buf, &start_h, &end_h, loc_buf) != 4)
+		{
+			continue; // Пропускаем некорректные строки
+		}
+
+		// Ищем, встречался ли этот житель раньше в файле
+		int idx = -1;
+		for (int i = 0; i < npc_count; i++)
+		{
+			if (strcmp(npc_names[i], name_buf) == 0)
+			{
+				idx = i;
+				break;
+			}
+		}
+
+		// Если житель встретился впервые — добавляем в список со статусом по умолчанию
+		if (idx == -1)
+		{
+			if (npc_count >= MAX_NPCS) continue; // Защита от переполнения
+			idx = npc_count++;
+			strncpy(npc_names[idx], name_buf, MAX_NAME_LEN - 1);
+			npc_names[idx][MAX_NAME_LEN - 1] = '\0';
+			strcpy(npc_locations[idx], "[Спит дома]");
+		}
+
+		// Проверяем, попадает ли current_hour в интервал [start_h, end_h)
+		int is_active = 0;
+		if (start_h <= end_h)
+		{
+			// Обычный дневной интервал (например, с 8 до 16)
+			if (current_hour >= start_h && current_hour < end_h)
+				is_active = 1;
+		}
+		else
+		{
+			// Ночной переход через полночь (например, с 22 до 4)
+			if (current_hour >= start_h || current_hour < end_h)
+				is_active = 1;
+		}
+
+		// Если время совпало — обновляем локацию жителя
+		if (is_active)
+		{
+			strncpy(npc_locations[idx], loc_buf, MAX_NAME_LEN - 1);
+			npc_locations[idx][MAX_NAME_LEN - 1] = '\0';
+		}
+	}
+	fclose(f);
+
+	// Записываем итоговую сводку в output.txt
+	FILE* fout = fopen("output.txt", "w");
+	if (fout == NULL)
+	{
+		printf("\nОшибка: не удалось создать файл output.txt\n");
+		return;
+	}
+
+	fprintf(fout, "Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
+	printf("Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
+	for (int i = 0; i < npc_count; i++)
+	{
+		fprintf(fout, "%s — %s\n", npc_names[i], npc_locations[i]);
+		printf("%s — %s\n", npc_names[i], npc_locations[i]);
+	}
+	fclose(fout);
+
+	printf("\nРасписание жителей успешно сохранено в output.txt!\n");
+}
+
 int main()
 {	
 	//setlocale(LC_ALL, ".UTF-8");
@@ -333,9 +429,15 @@ int main()
 		case 7:
 			search_item();
 			break;
+
 		case 8:
 			write_diary();
 			break;
+
+		case 9:
+			check_villagers();
+			break;
+
 		default:
 			printf("Нет такого пункта меню.\n"); //На случай введения цифры не соответствующей какому-либо пункту меню
 			break;
