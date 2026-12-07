@@ -430,3 +430,4 @@ FodyWeavers.xsd
 *.vcxproj
 *.filters
 /diary.txt
+/output.txt
