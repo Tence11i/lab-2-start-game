@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <locale.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MAX_NPCS 50
 #define LINE_LEN 128
@@ -18,6 +19,44 @@ int current_hour = 8;
 int inventory[INV_SLOTS] = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };		// Инициализация основных переменных
 
 char name[MAX_NAME_LEN];
+
+//Выделение памяти для двумерного массива
+char** allocMamory(int height, int width)
+{
+	char** mem = (char**)malloc((size_t)height * sizeof(char*)); //Типо память, а типо мем))
+	if (mem == NULL) return NULL;
+
+	for (int i = 0; i < height; i++)
+	{
+		// Для каждой строки выделяются столбцы
+		mem[i] = (char*)malloc((size_t)width * sizeof(char));
+		if (mem[i] == NULL)
+		{
+			for (int j = 0; j < i; j++) free(mem[j]);
+			free(mem);
+			return NULL;
+		}
+	}
+	return mem; // вовзращаем указатель на массив, если все выделилось
+}
+
+//Освобождение памяти (мемов)
+void free_mem(char** mem, int height)
+{
+	if (mem == NULL) return;
+
+	for (int i; i < height; i++) free(mem[i]);
+	free(mem);
+}
+
+
+
+
+
+int rand_in_range(int min_num, int max_num)
+{
+	return min_num + rand() % (max_num - min_num + 1);	
+}
 
 void fillDefaultNames(char item_names[MAX_ITEMS][MAX_NAME_LEN])
 {
@@ -218,8 +257,12 @@ void fav_item()
 
 void ask_name()
 {
-	printf("Ваше имя: ");
-	readLine(name, sizeof(name));
+	do {
+		printf("Ваше имя: ");
+		readLine(name, sizeof(name));
+		if (strlen(name) == 0)
+			printf("Имя не должно быть пустым!\n");
+	} while (strlen(name) == 0 && !feof(stdin));
 }
 
 void search_item()
@@ -383,7 +426,6 @@ void check_villagers()
 
 int main()
 {	
-	//setlocale(LC_ALL, ".UTF-8");
 	SetConsoleOutputCP(65001); //Без этого вместо русских букв консоль пугает страшными символами
 	SetConsoleCP(65001);
 	ask_name();
