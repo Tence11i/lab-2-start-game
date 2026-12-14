@@ -3,6 +3,7 @@
 #include <locale.h>
 #include <string.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define MAX_NPCS 50
 #define LINE_LEN 128
@@ -10,7 +11,7 @@
 #define INV_SLOTS 10
 #define MAX_ITEMS 10
 
-const char *names[MAX_ITEMS][MAX_NAME_LEN] = {"Пусто", "Дерево", "Камень", "Семена", "Железо",
+const char names[MAX_ITEMS][MAX_NAME_LEN] = {"Пусто", "Дерево", "Камень", "Семена", "Железо",
 							  "Золото", "Алмаз", "Монета", "Факел", "Коса"};
 char item_names[MAX_ITEMS][MAX_NAME_LEN];
 
@@ -19,38 +20,6 @@ int current_hour = 8;
 int inventory[INV_SLOTS] = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };		// Инициализация основных переменных
 
 char name[MAX_NAME_LEN];
-
-//Выделение памяти для двумерного массива
-char** allocMamory(int height, int width)
-{
-	char** mem = (char**)malloc((size_t)height * sizeof(char*)); //Типо память, а типо мем))
-	if (mem == NULL) return NULL;
-
-	for (int i = 0; i < height; i++)
-	{
-		// Для каждой строки выделяются столбцы
-		mem[i] = (char*)malloc((size_t)width * sizeof(char));
-		if (mem[i] == NULL)
-		{
-			for (int j = 0; j < i; j++) free(mem[j]);
-			free(mem);
-			return NULL;
-		}
-	}
-	return mem; // вовзращаем указатель на массив, если все выделилось
-}
-
-//Освобождение памяти (мемов)
-void free_mem(char** mem, int height)
-{
-	if (mem == NULL) return;
-
-	for (int i; i < height; i++) free(mem[i]);
-	free(mem);
-}
-
-
-
 
 
 int rand_in_range(int min_num, int max_num)
@@ -160,7 +129,8 @@ void print_menu()
 	printf("6. Любимый ресурс.\n");
 	printf("7. Поиск предмета в инвентаре.\n");
 	printf("8. Записать состояние в дневник фермера.\n");
-	printf("9. Проверить расположение жителей\n");
+	printf("9. Проверить расположение жителей.\n");
+	printf("10. Отправиться в приключение.\n");
 	printf("0. Выход\n\n");
 }
 
@@ -424,6 +394,151 @@ void check_villagers()
 	printf("\nРасписание жителей успешно сохранено в output.txt!\n");
 }
 
+
+/* =========== Карта =========== */
+
+//Выделение памяти для двумерного массива
+char** allocMemory(int height, int width)
+{
+	char** mem = (char**)malloc((size_t)height * sizeof(char*)); //Типо память, а типо мем))
+	if (mem == NULL) return NULL;
+
+	for (int i = 0; i < height; i++)
+	{
+		// Для каждой строки выделяются столбцы
+		mem[i] = (char*)malloc((size_t)width * sizeof(char));
+		if (mem[i] == NULL)
+		{
+			for (int j = 0; j < i; j++) free(mem[j]);
+			free(mem);
+			return NULL;
+		}
+	}
+	return mem; // вовзращаем указатель на массив, если все выделилось
+}
+
+//Освобождение памяти (мемов)
+void free_mem(char** mem, int height)
+{
+	if (mem == NULL) return;
+
+	for (int i = 0; i < height; i++) free(mem[i]);
+	free(mem);
+}
+
+void printMap(char** map, int h, int w)
+{
+	for (int y = 0; y < h; y++)
+	{
+		for (int x = 0; x < w; x++)
+		{
+			putchar(map[y][x]);
+		}
+		putchar('\n');
+	}
+}
+
+void startAdventure()
+{
+	// 1. Случайный размер карты от 5 до 30
+	int h = rand_in_range(5,30);
+	int w = rand_in_range(5,30);
+
+	char** map = allocMemory(h, w);
+	if (map == NULL)
+	{
+		printf("Ошибка выделения памяти!\n");
+		return;
+	}
+
+	// Вероятность препятствий от 15% до 30%
+	int obstacleChance = rand_in_range(15,30);
+
+	// 2. Заполнение границ (#) и внутреннего пространства (., T, R)
+	for (int y = 0; y < h; y++)
+	{
+		for (int x = 0; x < w; x++)
+		{
+			if (y == 0 || y == h - 1 || x == 0 || x == w - 1)
+			{
+				map[y][x] = '#'; // Внешние стены
+			}
+			else
+			{
+				int roll = rand_in_range(0,99); // Число от 0 до 99
+				if (roll < obstacleChance)
+				{
+					// Половина препятствий — деревья, половина — камни
+					map[y][x] = (rand() % 2 == 0) ? 'T' : 'R';
+				}
+				else
+				{
+					map[y][x] = '.'; // Свободная клетка
+				}
+			}
+		}
+	}
+
+	// 3. Появление героя (@) на гарантированно свободной клетке
+	int playerY, playerX;
+	do
+	{
+		playerY = rand_in_range(1, h - 2);
+		playerX = rand_in_range(1, w-2);
+	} while (map[playerY][playerX] != '.');
+
+	map[playerY][playerX] = '@';
+
+	// 4. Игровой цикл передвижения
+	char cmd[32];
+	while (1)
+	{
+		printf("\nКарта (%dx%d):\n", w, h);
+		printMap(map, h, w);
+		printf("Ход (W - вверх, A - влево, S - вниз, D - вправо, Q - домой): ");
+
+		// Пробел перед %c пропускает оставшийся в буфере '\n' от нажатия Enter
+		readLine(cmd, sizeof(cmd));
+
+		if (cmd[0] == 'Q' || cmd[0] == 'q' || strcmp(cmd, "Й") == 0 || strcmp(cmd, "й") == 0)
+		{
+			printf("Герой вернулся домой!\n");
+			break;
+		}
+
+		int nextY = playerY;
+		int nextX = playerX;
+
+		if (cmd[0] == 'W' || cmd[0] == 'w' || strcmp(cmd, "Ц") == 0 || strcmp(cmd, "ц") == 0) nextY--;
+		else if (cmd[0] == 'S' || cmd[0] == 's' || strcmp(cmd, "Ы") == 0 || strcmp(cmd, "ы") == 0) nextY++;
+		else if (cmd[0] == 'A' || cmd[0] == 'a' || strcmp(cmd, "Ф") == 0 || strcmp(cmd, "ф") == 0) nextX--;
+		else if (cmd[0] == 'D' || cmd[0] == 'd' || strcmp(cmd, "В") == 0 || strcmp(cmd, "в") == 0) nextX++;
+		else
+		{
+			printf("Неизвестная команда.\n");
+			continue;
+		}
+
+		// 5. Проверка возможности хода (ходить можно только на '.')
+		if (map[nextY][nextX] == '.')
+		{
+			map[playerY][playerX] = '.'; // Освобождаем старую клетку
+			playerY = nextY;
+			playerX = nextX;
+			map[playerY][playerX] = '@'; // Ставим героя на новую
+		}
+		else
+		{
+			printf("Путь заблокирован (%c)!\n", map[nextY][nextX]);
+		}
+	}
+
+	// 6. Обязательно освобождаем память перед возвратом в меню
+	free_mem(map, h);
+}
+
+/* =========== Мейн(основа программы) =========== */
+
 int main()
 {	
 	SetConsoleOutputCP(65001); //Без этого вместо русских букв консоль пугает страшными символами
@@ -431,7 +546,7 @@ int main()
 	ask_name();
 	loadItemNames(item_names, "items.txt");
 	int choice;
-
+	srand((unsigned int)time(NULL));
 
 	do {
 		print_menu();
@@ -478,6 +593,10 @@ int main()
 
 		case 9:
 			check_villagers();
+			break;
+
+		case 10:
+			startAdventure();
 			break;
 
 		default:
