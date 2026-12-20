@@ -1,435 +1,293 @@
-#include <stdio.h>
 #include <windows.h>
 #include <locale.h>
-#include <string.h>
-#include <stdlib.h>
 #include <time.h>
 #include "map.h"
+#include "player.h"
 #include "utils.h"
 
 #define MAX_NPCS 50
 #define LINE_LEN 128
-#define MAX_NAME_LEN 32
-#define INV_SLOTS 10
-#define MAX_ITEMS 10
 
-const char names[MAX_ITEMS][MAX_NAME_LEN] = {"Пусто", "Дерево", "Камень", "Семена", "Железо",
-							  "Золото", "Алмаз", "Монета", "Факел", "Коса"};
-char item_names[MAX_ITEMS][MAX_NAME_LEN];
+/* Перечисление пунктов меню */
+enum MenuOption {
+    MENU_EXIT = 0,
+    MENU_CREATE = 1,
+    MENU_CARD = 2,
+    MENU_CLOCK = 3,
+    MENU_WAIT = 4,
+    MENU_SLEEP = 5,
+    MENU_INVENTORY = 6,
+    MENU_PUT = 7,
+    MENU_THROW = 8,
+    MENU_FAV = 9,
+    MENU_SEARCH = 10,
+    MENU_DIARY = 11,
+    MENU_VILLAGERS = 12,
+    MENU_ADVENTURE = 13
+};
 
 int current_day = 1;
 int current_hour = 8;
-int inventory[INV_SLOTS] = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };		// Инициализация основных переменных
 
-char name[MAX_NAME_LEN];
+/* ---------- Время ---------- */
 
-
-void fillDefaultNames(char item_names[MAX_ITEMS][MAX_NAME_LEN])
+static void showTime(void)
 {
-	for (int i = 0; i < MAX_ITEMS; i++) // Перебор строк
-	{
-		strncpy(item_names[i], names[i], MAX_NAME_LEN - 1);
-		item_names[i][MAX_NAME_LEN - 1] = '\0'; // В конце добавляем '\0'
-	}
+    printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
 }
 
-int loadItemNames(char item_names[MAX_ITEMS][MAX_NAME_LEN], const char* filename)
+/* Ждать: промотать вперёд, но не дальше ближайших 02:00 */
+static void waitTime(void)
 {
-	// Сначала заполняем стандартными (names) - так программа не упадет ни при каких проблемах с файлом
-	fillDefaultNames(item_names);
+    printf("\nСколько часов ждать? (минимум 1)\n");
+    int hours = safeInt();
+    if (hours < 1) {
+        printf("Нужно подождать хотя бы 1 час.\n");
+        return;
+    }
 
-	FILE *f = fopen(filename, "r");
-	if (f == NULL) 
-	{
-		printf("Предупреждение: файл %s не найден. Используются названия по умолчанию.\n", filename);
-		return 0;
-	}
+    /* Сколько часов осталось до 02:00 */
+    int now = current_hour;
+    int maxWait;
+    if (now < 2) {
+        maxWait = 2 - now;            /* до 02:00 сегодня */
+    }
+    else if (now >= 2 && now < 8) {
+        printf("Сейчас ночь, фермер должен спать!\n");
+        return;
+    }
+    else {
+        maxWait = (24 - now) + 2;     /* до 02:00 следующего дня */
+    }
 
-	char line[LINE_LEN];
-	int line_no = 0; // Для ошибок
+    if (hours > maxWait) {
+        printf("Нельзя ждать дальше 02:00 ночи! Максимум можно подождать %d ч.\n", maxWait);
+        hours = maxWait;
+    }
 
-	while (fgets(line, sizeof(line), f) != NULL)
-	{
-		line_no++;
-		line[strcspn(line, "\r\n")] = '\0'; // Убираем '\n' и '\r' (если файл с Windows) 
+    current_hour += hours;
+    while (current_hour >= 24) {
+        current_hour -= 24;
+        current_day++;
+    }
 
-		if (line[0] == '\0') continue; // Пропускаем пустые строки
-
-		int id;
-		char name[MAX_NAME_LEN];
-
-		// %d - ID, потом пробел, потом всё до конца строки (максимум 31 символ)
-		if (sscanf(line, "%d %31[^\n]", &id, name) != 2 || id < 0 || id >= MAX_ITEMS)
-			// != 2 - пока считываются 2 значения (id и names). id < 0 || id >= MAX_ITEMS - пока id (0-9)
-		{
-			printf("Ошибка: строка %d в %s не считана - пропущена.\n", line_no, filename);
-			continue;
-		}
-
-		strncpy(item_names[id], name, MAX_NAME_LEN - 1); // Закидываем
-		item_names[id][MAX_NAME_LEN - 1] = '\0'; // В конце добавляем '\0'
-	}
-
-	fclose(f); // Закрываем файл
-	return 1;
-	printf("Текст взят из файла");
+    printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
 }
 
-void items_id()
+/* Лечь спать: следующий день, 8:00, полное восстановление */
+static void sleepPlayer(struct Player* p)
 {
-	printf("0 - Ничего \n1 - Дерево \n2 - Камень \n3 - Семена \n4 - Железо \n5 - Золото \n6 - Алмаз \n7 - Монета \n8 - Факел \n9 - Коса \n\n");
+    current_day++;
+    current_hour = 8;
+    restPlayer(p);
+    printf("\nФермер проснулся! День %d, 8:00\n", current_day);
 }
 
+/* ---------- Жители ---------- */
 
-void print_menu()
+static void checkVillagers(void)
 {
-	printf("\nЗдравствуйте, %s!\n", name);
-	printf("\n====Меню====\n");
-	printf("Введите номер действия:\n");
-	printf("1. Посмотреть на часы.\n");
-	printf("2. Поработать.\n");
-	printf("3. Посмотреть инвентарь.\n");
-	printf("4. Положить предмет в слот.\n");
-	printf("5. Выбросить предмет.\n");
-	printf("6. Любимый ресурс.\n");
-	printf("7. Поиск предмета в инвентаре.\n");
-	printf("8. Записать состояние в дневник фермера.\n");
-	printf("9. Проверить расположение жителей.\n");
-	printf("10. Отправиться в приключение.\n");
-	printf("0. Выход\n\n");
+    FILE* f = fopen("input.txt", "r");
+    if (f == NULL) {
+        printf("\nОшибка: не удалось открыть файл input.txt\n");
+        return;
+    }
+
+    char npc_names[MAX_NPCS][MAX_NAME_LEN];
+    char npc_locations[MAX_NPCS][MAX_NAME_LEN];
+    int npc_count = 0;
+
+    char line[LINE_LEN];
+    while (fgets(line, sizeof(line), f) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0') continue;
+
+        char name_buf[MAX_NAME_LEN];
+        int start_h, end_h;
+        char loc_buf[MAX_NAME_LEN];
+
+        if (sscanf(line, "%31[^;];%d;%d;%31[^\n]", name_buf, &start_h, &end_h, loc_buf) != 4)
+            continue;
+
+        int idx = -1;
+        for (int i = 0; i < npc_count; i++) {
+            if (strcmp(npc_names[i], name_buf) == 0) { idx = i; break; }
+        }
+
+        if (idx == -1) {
+            if (npc_count >= MAX_NPCS) continue;
+            idx = npc_count++;
+            strncpy(npc_names[idx], name_buf, MAX_NAME_LEN - 1);
+            npc_names[idx][MAX_NAME_LEN - 1] = '\0';
+            strcpy(npc_locations[idx], "[Спит дома]");
+        }
+
+        int is_active = 0;
+        if (start_h <= end_h) {
+            if (current_hour >= start_h && current_hour < end_h) is_active = 1;
+        }
+        else {
+            if (current_hour >= start_h || current_hour < end_h) is_active = 1;
+        }
+
+        if (is_active) {
+            strncpy(npc_locations[idx], loc_buf, MAX_NAME_LEN - 1);
+            npc_locations[idx][MAX_NAME_LEN - 1] = '\0';
+        }
+    }
+    fclose(f);
+
+    FILE* fout = fopen("output.txt", "w");
+    if (fout == NULL) {
+        printf("\nОшибка: не удалось создать файл output.txt\n");
+        return;
+    }
+
+    fprintf(fout, "Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
+    printf("Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
+    for (int i = 0; i < npc_count; i++) {
+        fprintf(fout, "%s — %s\n", npc_names[i], npc_locations[i]);
+        printf("%s — %s\n", npc_names[i], npc_locations[i]);
+    }
+    fclose(fout);
+
+    printf("\nРасписание жителей успешно сохранено в output.txt!\n");
 }
 
-void show_time()
+/* ---------- Меню ---------- */
+
+static void printMenu(struct Player* p)
 {
-	printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
+    printf("\n==== Меню ====\n");
+    if (p != NULL)
+        printf("Здравствуйте, %s!\n", p->name);
+    else
+        printf("Персонаж ещё не создан.\n");
+    printf("Введите номер действия:\n");
+    printf(" 1. Создать / пересоздать персонажа.\n");
+    printf(" 2. Карточка персонажа.\n");
+    printf(" 3. Посмотреть на часы.\n");
+    printf(" 4. Пропустить время (Ждать).\n");
+    printf(" 5. Лечь спать (Отдых).\n");
+    printf(" 6. Посмотреть инвентарь.\n");
+    printf(" 7. Положить предмет в слот.\n");
+    printf(" 8. Выбросить предмет.\n");
+    printf(" 9. Любимый ресурс.\n");
+    printf("10. Поиск предмета в инвентаре.\n");
+    printf("11. Записать состояние в дневник фермера.\n");
+    printf("12. Проверить расположение жителей.\n");
+    printf("13. Отправиться в приключение.\n");
+    printf(" 0. Выход.\n\n");
 }
 
-void work()
+int main(void)
 {
-	int hours;
-	printf("\nСколько часов работать?\n");
-	hours = safeInt();
-	current_day = current_day + (current_hour + hours) / 24;
-	current_hour = (current_hour + hours) % 24;
-	printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
-}
+    SetConsoleOutputCP(65001);
+    SetConsoleCP(65001);
 
-void show_inventory()
-{
-	printf("\n====Инвентарь====\n");
-	for (int i = 0; i < INV_SLOTS; i++) {
-		printf("Слот %d: [%d] - %s\n", i, inventory[i], item_names[inventory[i]]);
-	}
-}
+    loadItemNames(item_names, "items.txt");
 
-void put_item()
-{
-	printf("\nВыберите индекс слота 0-%d\n\n", INV_SLOTS - 1);
+    srand((unsigned int)time(NULL));
 
-	int index = safeInt();
+    struct Player* player = NULL;
+    int choice;
 
-	if (index < 0 || index >= INV_SLOTS)
-	{
-		printf("\nОшибка! Такого слота не существует\n");
-		return;
-	}
+    do {
+        printMenu(player);
+        choice = safeInt();
 
-	printf("\nВыберите предмет\n\n");
-	items_id();
-	int id = safeInt();
+        switch (choice) {
 
-	if (id == 0)
-	{
-		printf("\nЗачем ложить в слот \"Ничего\", если можно выкинуть предмет, ты дурак?\n");
-		return;
-	}
-	if (id < 0 || id >= MAX_ITEMS)
-	{
-		printf("\nНеверный ID предмета\n");
-		return;
-	}
+        case MENU_EXIT:
+            printf("\nВыход...\n");
+            break;
 
-	inventory[index] = id;
-	printf("\nПредмет \"%s\" положен в слот [%d]\n", item_names[id], index);
-	return;
-}
+        case MENU_CREATE:
+            if (player != NULL) {
+                printf("Персонаж уже существует! Точно удалить его и создать нового? (1 - да, 0 - нет): ");
+                int ans = safeInt();
+                if (ans != 1) {
+                    printf("Отмена создания.\n");
+                    break;
+                }
+                destroyPlayer(&player);
+            }
+            player = createPlayer();
+            break;
 
-void throw_item()
-{
-	printf("\nВыберите индекс слота 0-%d\n\n", INV_SLOTS - 1);
+        case MENU_CARD:
+            if (player == NULL) {
+                printf("Персонаж ещё не создан!\n");
+                break;
+            }
+            showPlayerCard(player, current_day, current_hour);
+            break;
 
-	int indexdel = safeInt();
+        case MENU_CLOCK:
+            showTime();
+            break;
 
-	if (indexdel < 0 || indexdel >= INV_SLOTS)
-	{
-		printf("\nОшибка! Такого слота не существует\n");
-		return;
-	}
+        case MENU_WAIT:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            waitTime();
+            break;
 
-	inventory[indexdel] = 0;
-	printf("\nСлот %d очищен!\n", indexdel);
-}
+        case MENU_SLEEP:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            sleepPlayer(player);
+            break;
 
-void fav_item() 
-{
-	int counts[MAX_ITEMS] = { 0 };
-	int bestId = 0;
+        case MENU_INVENTORY:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            show_inventory(player);
+            break;
 
-	for (int i = 0; i < INV_SLOTS; i++) {
-		int id = inventory[i];
-		if (id == 0) continue;               // пустые слоты не считаем
-		counts[id]++;
-		if (counts[id] > counts[bestId]) bestId = id;
-	}
+        case MENU_PUT:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            put_item(player);
+            break;
 
-	if (bestId == 0) {
-		printf("\nИнвентарь пуст.\n");
-	}
-	else {
-		printf("\nСамый частый предмет: [%d] - %s, занимает слотов: %d\n", bestId, item_names[bestId], counts[bestId]);
-	}
-}
+        case MENU_THROW:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            throw_item(player);
+            break;
 
-void ask_name()
-{
-	do {
-		printf("Ваше имя: ");
-		readLine(name, sizeof(name));
-		if (strlen(name) == 0)
-			printf("Имя не должно быть пустым!\n");
-	} while (strlen(name) == 0 && !feof(stdin));
-}
+        case MENU_FAV:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            fav_item(player);
+            break;
 
-void search_item()
-{
-	char item_choice[MAX_NAME_LEN];
-	printf("Введите название предмета: ");
-	readLine(item_choice, sizeof(item_choice));
+        case MENU_SEARCH:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            search_item(player);
+            break;
 
-	if (item_choice[0] == '\0') { printf("Нужно было что-то ввести...\n"); return;}
+        case MENU_DIARY:
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            write_diary(player, current_day, current_hour);
+            break;
 
-	int id = -1; // пока перебираем варианты
-	for (int i = 0; i < MAX_ITEMS; i++)
-		if (strcmp(item_names[i], item_choice) == 0) { id = i; break; }
+        case MENU_VILLAGERS:
+            checkVillagers();
+            break;
 
-	if (id == -1) { printf("Предмета: \"%s\" - нет в каталоге!\n", item_choice); return; }
+        case MENU_ADVENTURE:
+            if (player == NULL) {
+                printf("Сначала создайте персонажа!\n");
+                break;
+            }
+            startAdventure(player, &current_day, &current_hour);
+            break;
 
-	int count = 0;
-	for (int num = 0; num < INV_SLOTS; num++)
-		if (inventory[num] == id) count++;
+        default:
+            printf("Нет такого пункта меню.\n");
+            break;
+        }
 
-	
-	if (count == 1) printf("Предмет: \"%s\" - содержится в слоте: ", item_choice);
-	else printf("Предмет: \"%s\" - содержится в слотах: ", item_choice);
+    } while (choice != MENU_EXIT);
 
-	// Вывод номеров
-	int printed = 0;
-	for (int num = 0; num < INV_SLOTS; num++)
-	{
-		if (inventory[num] != id) continue; 
+    if (player != NULL)
+        destroyPlayer(&player);
 
-		if (printed > 0) printf(", "); 
-		printf("%d", num);
-		printed++;
-	}
-	printf("\n");
-}
-
-void write_diary()
-{
-	FILE* f = fopen("diary.txt", "a");
-
-	if (f == NULL) { printf("Ошибка открытия файла\n"); return; }
-
-	fprintf(f, "Фермер: % s \n", name);
-	fprintf(f, "Время: День %d, %d:00\n", current_day, current_hour);
-	fprintf(f, "Инвентарь:\n");
-
-	// Выводим инвентарь
-	for (int i = 0; i < INV_SLOTS; i++) // Перебор слотов
-	{
-		int id = inventory[i];
-		if (id >= 0 && id < MAX_ITEMS)
-			fprintf(f, "  Слот %d: %s\n", i, item_names[id]);
-	}
-
-	fprintf(f, "\n"); // Пустая строка между записями
-	fclose(f);
-	printf("Запись добавлена\n");
-	printf("Фермер: % s \nВремя: День %d, %d:00\nИнвентарь:\n", name, current_day, current_hour);
-	for (int i = 0; i < INV_SLOTS; i++)
-	{
-		int id = inventory[i];
-		if (id >= 0 && id < MAX_ITEMS)
-			printf("  Слот %d: %s\n", i, item_names[id]);
-	}
-}
-
-void check_villagers()
-{
-	FILE* f = fopen("input.txt", "r");
-	if (f == NULL)
-	{
-		printf("\nОшибка: не удалось открыть файл input.txt\n");
-		return;
-	}
-
-	char npc_names[MAX_NPCS][MAX_NAME_LEN];      // Список уникальных жителей
-	char npc_locations[MAX_NPCS][MAX_NAME_LEN];   // Их текущие локации
-	int npc_count = 0;
-
-	char line[LINE_LEN];
-	while (fgets(line, sizeof(line), f) != NULL)
-	{
-		line[strcspn(line, "\r\n")] = '\0';
-		if (line[0] == '\0') continue;
-
-		char name_buf[MAX_NAME_LEN];
-		int start_h, end_h;
-		char loc_buf[MAX_NAME_LEN];
-
-		
-		if (sscanf(line, "%31[^;];%d;%d;%31[^\n]", name_buf, &start_h, &end_h, loc_buf) != 4)
-		{
-			continue; // Пропускаем некорректные строки
-		}
-
-		// Ищем, встречался ли этот житель раньше в файле
-		int idx = -1;
-		for (int i = 0; i < npc_count; i++)
-		{
-			if (strcmp(npc_names[i], name_buf) == 0)
-			{
-				idx = i;
-				break;
-			}
-		}
-
-		// Если житель встретился впервые — добавляем в список со статусом по умолчанию
-		if (idx == -1)
-		{
-			if (npc_count >= MAX_NPCS) continue; // Защита от переполнения
-			idx = npc_count++;
-			strncpy(npc_names[idx], name_buf, MAX_NAME_LEN - 1);
-			npc_names[idx][MAX_NAME_LEN - 1] = '\0';
-			strcpy(npc_locations[idx], "[Спит дома]");
-		}
-
-		// Проверяем, попадает ли current_hour в интервал [start_h, end_h)
-		int is_active = 0;
-		if (start_h <= end_h)
-		{
-			// Обычный дневной интервал (например, с 8 до 16)
-			if (current_hour >= start_h && current_hour < end_h)
-				is_active = 1;
-		}
-		else
-		{
-			// Ночной переход через полночь (например, с 22 до 4)
-			if (current_hour >= start_h || current_hour < end_h)
-				is_active = 1;
-		}
-
-		// Если время совпало — обновляем локацию жителя
-		if (is_active)
-		{
-			strncpy(npc_locations[idx], loc_buf, MAX_NAME_LEN - 1);
-			npc_locations[idx][MAX_NAME_LEN - 1] = '\0';
-		}
-	}
-	fclose(f);
-
-	// Записываем итоговую сводку в output.txt
-	FILE* fout = fopen("output.txt", "w");
-	if (fout == NULL)
-	{
-		printf("\nОшибка: не удалось создать файл output.txt\n");
-		return;
-	}
-
-	fprintf(fout, "Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
-	printf("Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
-	for (int i = 0; i < npc_count; i++)
-	{
-		fprintf(fout, "%s — %s\n", npc_names[i], npc_locations[i]);
-		printf("%s — %s\n", npc_names[i], npc_locations[i]);
-	}
-	fclose(fout);
-
-	printf("\nРасписание жителей успешно сохранено в output.txt!\n");
-}
-
-
-
-/* =========== Мейн(основа программы) =========== */
-
-int main()
-{	
-	SetConsoleOutputCP(65001); //Без этого вместо русских букв консоль пугает страшными символами
-	SetConsoleCP(65001);
-	ask_name();
-	loadItemNames(item_names, "items.txt");
-	int choice;
-	srand((unsigned int)time(NULL));
-
-	do {
-		print_menu();
-
-		choice = safeInt();
-
-		switch (choice) {
-
-		case 0:
-			printf("\nВыход...");
-			break;
-
-		case 1:		//Посмотреть на часы
-			show_time();
-			break;
-
-		case 2:		//Поработать
-			work();
-			break;
-
-		case 3:		//Посмотреть инвентарь
-			show_inventory();
-			break;
-
-		case 4:		//Положить предмет в слот
-			put_item();
-			break;
-
-		case 5:		//Выбросить предмет
-			throw_item();
-			break;
-
-		case 6:		//Любимый ресурс Вариант 7
-			fav_item();
-			break;
-		
-		case 7:		//Поиск предмета в инвентаре по названию
-			search_item();
-			break;
-
-		case 8:
-			write_diary();	//Сделать записку в дневник
-			break;
-
-		case 9:
-			check_villagers(); //Проверить расположение жителей и записать в output.txt
-			break;
-
-		case 10:
-			startAdventure();  //Отправиться в приключение
-			break;
-
-		default:
-			printf("Нет такого пункта меню.\n"); //На случай введения цифры не соответствующей какому-либо пункту меню
-			break;
-
-		}
-	} while (choice != 0);
-
-
-	return 0;
+    return 0;
 }

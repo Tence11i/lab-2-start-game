@@ -1,260 +1,307 @@
 #include "map.h"
 #include "utils.h"
-#include "player.h"
 #include <time.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
+/* ---------- Управление памятью ---------- */
 
-/* =========== Карта =========== */
-
-// Выделение памяти для двумерного массива
 char** allocMemory(int height, int width)
 {
-	char** mem = (char**)malloc((size_t)height * sizeof(char*)); // Типо память, а типо мем))
-	if (mem == NULL) return NULL;
+    char** mem = (char**)malloc((size_t)height * sizeof(char*));
+    if (mem == NULL) return NULL;
 
-	for (int i = 0; i < height; i++)
-	{
-		// Для каждой строки выделяются столбцы
-		mem[i] = (char*)malloc((size_t)width * sizeof(char));
-		if (mem[i] == NULL)
-		{
-			for (int j = 0; j < i; j++) free(mem[j]);
-			free(mem);
-			return NULL;
-		}
-	}
-	return mem; // возвращаем указатель на массив, если все выделилось
+    for (int i = 0; i < height; i++) {
+        mem[i] = (char*)malloc((size_t)width * sizeof(char));
+        if (mem[i] == NULL) {
+            for (int j = 0; j < i; j++) free(mem[j]);
+            free(mem);
+            return NULL;
+        }
+    }
+    return mem;
 }
 
-// Освобождение памяти (мемов)
-void free_mem(char** mem, int height)
+void freeMem(char** mem, int height)
 {
-	if (mem == NULL) return;
-
-	for (int i = 0; i < height; i++) free(mem[i]);
-	free(mem);
+    if (mem == NULL) return;
+    for (int i = 0; i < height; i++) free(mem[i]);
+    free(mem);
 }
 
-void printMap(char** map, int h, int w)
+struct Map* createMap(int h, int w, int floor)
 {
-	for (int y = 0; y < h; y++)
-	{
-		for (int x = 0; x < w; x++)
-		{
-			putchar(map[y][x]);
-		}
-		putchar('\n');
-	}
+    struct Map* m = (struct Map*)malloc(sizeof(struct Map));
+    if (m == NULL) return NULL;
+
+    m->cells = allocMemory(h, w);
+    if (m->cells == NULL) {
+        free(m);
+        return NULL;
+    }
+    m->width = w;
+    m->height = h;
+    m->floor = floor;
+    return m;
 }
 
-// Поиск случайной пустой клетки '.' на карте
-void findFreeCell(char** map, int h, int w, int* outY, int* outX)
+void destroyMap(struct Map* m)
 {
-	int y, x;
-	do
-	{
-		y = rand_in_range(1, h - 2);
-		x = rand_in_range(1, w - 2);
-	} while (map[y][x] != '.');
-
-	*outY = y;
-	*outX = x;
+    if (m == NULL) return;
+    freeMem(m->cells, m->height);
+    free(m);
 }
 
-// Возвращает 1, если все 4 соседние клетки заняты стенами/препятствиями, и 0 — если есть хотя бы один выход
-int isSurrounded(char** map, int y, int x)
-{
-	int dY[4] = { -1, 1, 0, 0 };
-	int dX[4] = { 0, 0, -1, 1 };
+/* ---------- Вспомогательные ---------- */
 
-	for (int i = 0; i < 4; i++)
-	{
-		char cell = map[y + dY[i]][x + dX[i]];
-		if (cell != '#' && cell != 'C' && cell != 'W')
-		{
-			return 0; // Есть хотя бы одна проходимая клетка рядом
-		}
-	}
-	return 1; // Все 4 стороны заблокированы
+void printMap(struct Map* m)
+{
+    for (int y = 0; y < m->height; y++) {
+        for (int x = 0; x < m->width; x++)
+            putchar(m->cells[y][x]);
+        putchar('\n');
+    }
 }
 
-void startAdventure()
+void findFreeCell(struct Map* m, int* outY, int* outX)
 {
-	int floor = 1;
-	char cmd[32];
+    int y, x;
+    do {
+        y = rand_in_range(1, m->height - 2);
+        x = rand_in_range(1, m->width - 2);
+    } while (m->cells[y][x] != CELL_EMPTY);
 
-	while (1) // Цикл генерации этажей башни
-	{
-		int h, w;
-		char** map = NULL;
-		int playerY, playerX;
-		int upY, upX;
+    *outY = y;
+    *outX = x;
+}
 
-		// Генерируем этаж до тех пор, пока игрок и лестница U не будут свободны хотя бы с одной стороны
-		while (1)
-		{
-			h = rand_in_range(5, 30);
-			w = rand_in_range(5, 30);
+int isSurrounded(struct Map* m, int y, int x)
+{
+    int dY[4] = { -1, 1, 0, 0 };
+    int dX[4] = { 0, 0, -1, 1 };
 
-			map = allocMemory(h, w);
-			if (map == NULL)
-			{
-				printf("Ошибка выделения памяти!\n");
-				return;
-			}
+    for (int i = 0; i < 4; i++) {
+        char cell = m->cells[y + dY[i]][x + dX[i]];
+        if (cell != CELL_WALL && cell != CELL_COLUMN && cell != CELL_INNER_WALL)
+            return 0;
+    }
+    return 1;
+}
 
-			int obstacleChance = rand_in_range(15, 30);
+/* ---------- Приключение ---------- */
 
-			for (int y = 0; y < h; y++)
-			{
-				for (int x = 0; x < w; x++)
-				{
-					if (y == 0 || y == h - 1 || x == 0 || x == w - 1)
-					{
-						map[y][x] = '#'; // Внешние стены
-					}
-					else
-					{
-						int roll = rand_in_range(0, 99);
-						if (roll < obstacleChance)
-						{
-							map[y][x] = (rand_in_range(0, 1) == 0) ? 'C' : 'W';
-						}
-						else
-						{
-							map[y][x] = '.';
-						}
-					}
-				}
-			}
+static void printHUD(struct Player* p, struct Map* m, int day, int hour)
+{
+    printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %d:00\n",
+        p->hp, p->max_hp,
+        p->stamina, p->max_stamina,
+        p->gold,
+        m->floor,
+        hour);
+}
 
-			// Размещаем спавн героя (@) и лестницу вверх (U)
-			findFreeCell(map, h, w, &playerY, &playerX);
-			map[playerY][playerX] = '@';
+/* Проверка: не наступило ли 02:00 ночи (или позже) */
+static int isNightTime(int hour)
+{
+    return (hour >= 2 && hour < 8);
+}
 
-			findFreeCell(map, h, w, &upY, &upX);
-			map[upY][upX] = 'U';
+void startAdventure(struct Player* p, int* day, int* hour)
+{
+    if (p == NULL) return;
 
-			// Проверяем, что ни игрок, ни выход U не окружены со всех 4 сторон
-			if (!isSurrounded(map, playerY, playerX) && !isSurrounded(map, upY, upX))
-			{
-				break;
-			}
+    if (p->stamina <= 0) {
+        printf("Нет выносливости для похода!\n");
+        return;
+    }
+    if (isNightTime(*hour)) {
+        printf("Сейчас ночь (до 08:00), фермеру пора спать!\n");
+        return;
+    }
 
-			// Если кто-то замурован — очищаем память и пробуем заново
-			free_mem(map, h);
-			map = NULL;
-		}
+    int floor = 1;
 
-		char underPlayer = 'D'; // Под героем на старте этажа всегда лестница вниз
+    while (1) {
+        int h, w;
+        struct Map* m = NULL;
+        int playerY = 0, playerX = 0;
+        int upY = 0, upX = 0;
 
-		// Размещение рун телепортации (^)
-		int maxRunes = (h - 2) * (w - 2) / 10;
-		if (maxRunes < 1) maxRunes = 1;
-		if (maxRunes > 5) maxRunes = 5;
-		int runesCount = rand_in_range(1, maxRunes);
+        /* Генерируем этаж, пока игрок и U не будут свободны */
+        while (1) {
+            h = rand_in_range(5, 30);
+            w = rand_in_range(5, 30);
 
-		for (int i = 0; i < runesCount; i++)
-		{
-			int ry, rx;
-			findFreeCell(map, h, w, &ry, &rx);
-			map[ry][rx] = '^';
-		}
+            m = createMap(h, w, floor);
+            if (m == NULL) {
+                printf("Ошибка выделения памяти!\n");
+                return;
+            }
 
-		int nextFloor = 0;
-		int leaveTower = 0;
+            int obstacleChance = rand_in_range(15, 30);
 
-		// Игровой цикл передвижения по текущему этажу
-		while (!nextFloor && !leaveTower)
-		{
-			printf("\n=== Башня: Этаж %d | Карта (%dx%d) ===\n", floor, w, h);
-			printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | C - колонна | W - Стена(внутренняя) | # - Стена(внешняя) | @ - Игрок\n", underPlayer);
-			printMap(map, h, w);
-			printf("Ход (W - вверх, A - влево, S - вниз, D - вправо, Q - домой): ");
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if (y == 0 || y == h - 1 || x == 0 || x == w - 1)
+                        m->cells[y][x] = CELL_WALL;
+                    else {
+                        int roll = rand_in_range(0, 99);
+                        if (roll < obstacleChance)
+                            m->cells[y][x] = (rand_in_range(0, 1) == 0) ? CELL_COLUMN : CELL_INNER_WALL;
+                        else
+                            m->cells[y][x] = CELL_EMPTY;
+                    }
+                }
+            }
 
-			readLine(cmd, sizeof(cmd));
+            findFreeCell(m, &playerY, &playerX);
+            m->cells[playerY][playerX] = CELL_PLAYER;
 
-			if (cmd[0] == 'Q' || cmd[0] == 'q' || strcmp(cmd, "Й") == 0 || strcmp(cmd, "й") == 0)
-			{
-				if (underPlayer == 'D')
-				{
-					printf("Герой спустился по лестнице D и вернулся домой с %d этажа!\n", floor);
-					leaveTower = 1;
-				}
-				else
-				{
-					printf("Выйти домой можно только стоя на лестнице вниз (D)!\n");
-				}
-				continue;
-			}
+            findFreeCell(m, &upY, &upX);
+            m->cells[upY][upX] = CELL_UP;
 
-			int nextY = playerY;
-			int nextX = playerX;
+            if (!isSurrounded(m, playerY, playerX) && !isSurrounded(m, upY, upX))
+                break;
 
-			if (cmd[0] == 'W' || cmd[0] == 'w' || strcmp(cmd, "Ц") == 0 || strcmp(cmd, "ц") == 0) nextY--;
-			else if (cmd[0] == 'S' || cmd[0] == 's' || strcmp(cmd, "Ы") == 0 || strcmp(cmd, "ы") == 0) nextY++;
-			else if (cmd[0] == 'A' || cmd[0] == 'a' || strcmp(cmd, "Ф") == 0 || strcmp(cmd, "ф") == 0) nextX--;
-			else if (cmd[0] == 'D' || cmd[0] == 'd' || strcmp(cmd, "В") == 0 || strcmp(cmd, "в") == 0) nextX++;
-			else
-			{
-				printf("Неизвестная команда.\n");
-				continue;
-			}
+            destroyMap(m);
+            m = NULL;
+        }
 
-			char target = map[nextY][nextX];
+        char underPlayer = CELL_DOWN;
 
-			if (target == '#' || target == 'C' || target == 'W')
-			{
-				printf("Путь заблокирован (%c)!\n", target);
-				continue;
-			}
+        /* Руны телепортации */
+        int maxRunes = (h - 2) * (w - 2) / 10;
+        if (maxRunes < 1) maxRunes = 1;
+        if (maxRunes > 5) maxRunes = 5;
+        int runesCount = rand_in_range(1, maxRunes);
 
-			// Возвращаем старую клетку на место героя
-			map[playerY][playerX] = underPlayer;
-			playerY = nextY;
-			playerX = nextX;
+        for (int i = 0; i < runesCount; i++) {
+            int ry, rx;
+            findFreeCell(m, &ry, &rx);
+            m->cells[ry][rx] = CELL_RUNE;
+        }
 
-			if (target == 'U')
-			{
-				printf("Вы нашли лестницу вверх и поднимаетесь на этаж %d!\n", floor + 1);
-				floor++;
-				nextFloor = 1;
-			}
-			else if (target == '^')
-			{
-				printf("Вы наступили на руну (^) — вспышка телепортации!\n");
+        int nextFloor = 0;
+        int leaveTower = 0;
+        int emergency = 0;
 
-				map[playerY][playerX] = '.';
-				int safeY, safeX;
-				int attempts = 0;
-				do
-				{
-					findFreeCell(map, h, w, &safeY, &safeX);
-					attempts++;
-				} while (isSurrounded(map, safeY, safeX) && attempts < 100);
-				
-				playerY = safeY;
-				playerX = safeX;
-				underPlayer = '.';
-				map[playerY][playerX] = '@';
-			}
-			else
-			{
-				// Обычный шаг на '.' или возврат на 'D'
-				underPlayer = target;
-				map[playerY][playerX] = '@';
-			}
-		}
+        while (!nextFloor && !leaveTower && !emergency) {
+            printf("\n=== Башня: Этаж %d | Карта (%dx%d) ===\n", m->floor, m->width, m->height);
+            printHUD(p, m, *day, *hour);
+            printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | C - колонна | W - Стена(внутренняя) | # - Стена(внешняя) | @ - Игрок\n",
+                underPlayer);
+            printMap(m);
+            printf("Ход (W - вверх, A - влево, S - вниз, D - вправо, Q - домой): ");
 
-		// Обязательно освобождаем память текущего этажа перед переходом или выходом
-		free_mem(map, h);
+            char cmd[32];
+            readLine(cmd, sizeof(cmd));
 
-		if (leaveTower)
-		{
-			break;
-		}
-	}
+            if (cmd[0] == 'Q' || cmd[0] == 'q' || strcmp(cmd, "Й") == 0 || strcmp(cmd, "й") == 0) {
+                if (underPlayer == CELL_DOWN) {
+                    printf("Герой спустился по лестнице D и вернулся домой с %d этажа!\n", m->floor);
+                    leaveTower = 1;
+                }
+                else {
+                    printf("Выйти домой можно только стоя на лестнице вниз (D)!\n");
+                }
+                continue;
+            }
+
+            int nextY = playerY;
+            int nextX = playerX;
+
+            if (cmd[0] == 'W' || cmd[0] == 'w' || strcmp(cmd, "Ц") == 0 || strcmp(cmd, "ц") == 0) nextY--;
+            else if (cmd[0] == 'S' || cmd[0] == 's' || strcmp(cmd, "Ы") == 0 || strcmp(cmd, "ы") == 0) nextY++;
+            else if (cmd[0] == 'A' || cmd[0] == 'a' || strcmp(cmd, "Ф") == 0 || strcmp(cmd, "ф") == 0) nextX--;
+            else if (cmd[0] == 'D' || cmd[0] == 'd' || strcmp(cmd, "В") == 0 || strcmp(cmd, "в") == 0) nextX++;
+            else {
+                printf("Неизвестная команда.\n");
+                continue;
+            }
+
+            char target = m->cells[nextY][nextX];
+
+            if (target == CELL_WALL || target == CELL_COLUMN || target == CELL_INNER_WALL) {
+                printf("Путь заблокирован (%c)!\n", target);
+                continue;
+            }
+
+            /* Успешный шаг — тратим 1 выносливости */
+            p->stamina--;
+            if (p->stamina < 0) p->stamina = 0;
+
+            /* Возвращаем старую клетку на место героя */
+            m->cells[playerY][playerX] = underPlayer;
+            playerY = nextY;
+            playerX = nextX;
+            p->x = playerX;
+            p->y = playerY;
+
+            if (target == CELL_UP) {
+                printf("Вы нашли лестницу вверх и поднимаетесь на этаж %d!\n", m->floor + 1);
+                floor++;
+                nextFloor = 1;
+
+                /* Расход на переход + награда */
+                p->stamina -= 5;
+                if (p->stamina < 0) p->stamina = 0;
+
+                (*hour)++;
+                if (*hour >= 24) { *hour = 0; (*day)++; }
+
+                int reward = GOLD_PER_FLOOR * floor;
+                p->gold += reward;
+                printf("Награда за этаж %d: +%d золота! (Всего: %d)\n", floor, reward, p->gold);
+            }
+            else if (target == CELL_RUNE) {
+                printf("Вы наступили на руну (^) — вспышка телепортации!\n");
+
+                m->cells[playerY][playerX] = CELL_EMPTY;
+                int safeY, safeX;
+                int attempts = 0;
+                do {
+                    findFreeCell(m, &safeY, &safeX);
+                    attempts++;
+                } while (isSurrounded(m, safeY, safeX) && attempts < 100);
+
+                playerY = safeY;
+                playerX = safeX;
+                p->x = playerX;
+                p->y = playerY;
+                underPlayer = CELL_EMPTY;
+                m->cells[playerY][playerX] = CELL_PLAYER;
+            }
+            else {
+                underPlayer = target;
+                m->cells[playerY][playerX] = CELL_PLAYER;
+            }
+
+            /* Проверка экстренной эвакуации */
+            if (p->stamina <= 0) {
+                printf("\n!!! Герой падает без сил (выносливость 0) !!!\n");
+                emergency = 1;
+            }
+            if (isNightTime(*hour)) {
+                printf("\n!!! Наступила ночь (02:00) — герой засыпает на ходу !!!\n");
+                emergency = 1;
+            }
+        }
+
+        destroyMap(m);
+        m = NULL;
+
+        if (emergency) {
+            int loss = p->gold / 2;
+            p->gold -= loss;
+            printf("Спасательная служба доставила героя домой. Забрано золота: %d (осталось: %d)\n",
+                loss, p->gold);
+            /* Возвращаем домой: время = утро следующего дня, восстановление */
+            *day += 1;
+            *hour = 8;
+            restPlayer(p);
+            break;
+        }
+
+        if (leaveTower) {
+            break;
+        }
+    }
 }
