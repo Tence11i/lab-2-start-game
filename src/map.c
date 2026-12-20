@@ -86,9 +86,61 @@ int isSurrounded(struct Map* m, int y, int x)
     return 1;
 }
 
+void initWeather(struct Weather* w)
+{
+    if (w == NULL) return;
+    w->type = WEATHER_CLEAR;
+    w->temperature = 20;
+    w->wind_strength = 2;
+}
+
+const char* weatherName(enum WeatherType t)
+{
+    switch (t) {
+    case WEATHER_CLEAR:     return "Ясно";
+    case WEATHER_RAIN:      return "Ливень";
+    case WEATHER_FOG:       return "Туман";
+    case WEATHER_HURRICANE: return "Ураган";
+    default:                return "Неизвестно";
+    }
+}
+
+void changeWeather(struct Weather* w)
+{
+    if (w == NULL) return;
+
+    w->type = (enum WeatherType)rand_in_range(WEATHER_CLEAR, WEATHER_HURRICANE);
+
+    switch (w->type) {
+    case WEATHER_CLEAR:
+        w->temperature = rand_in_range(15, 30);
+        w->wind_strength = rand_in_range(0, 5);
+        break;
+    case WEATHER_RAIN:
+        w->temperature = rand_in_range(5, 18);
+        w->wind_strength = rand_in_range(3, 10);
+        break;
+    case WEATHER_FOG:
+        w->temperature = rand_in_range(0, 12);
+        w->wind_strength = rand_in_range(0, 3);
+        break;
+    case WEATHER_HURRICANE:
+        w->temperature = rand_in_range(8, 20);
+        w->wind_strength = rand_in_range(15, 35);
+        break;
+    }
+}
+
+void printWeather(const struct Weather* w)
+{
+    if (w == NULL) return;
+    printf("Погода: %s | Температура: %d°C | Ветер: %d м/с\n",
+        weatherName(w->type), w->temperature, w->wind_strength);
+}
+
 /* ---------- Приключение ---------- */
 
-static void printHUD(struct Player* p, struct Map* m, int day, int hour)
+static void printHUD(struct Player* p, struct Map* m, int day, int hour, const struct Weather* w)
 {
     printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %d:00\n",
         p->hp, p->max_hp,
@@ -96,6 +148,8 @@ static void printHUD(struct Player* p, struct Map* m, int day, int hour)
         p->gold,
         m->floor,
         hour);
+    printf("Погода: %s | Температура: %d°C | Ветер: %d м/с\n",
+        weatherName(w->type), w->temperature, w->wind_strength);
 }
 
 /* Проверка: не наступило ли 02:00 ночи (или позже) */
@@ -104,9 +158,9 @@ static int isNightTime(int hour)
     return (hour >= 2 && hour < 8);
 }
 
-void startAdventure(struct Player* p, int* day, int* hour)
+void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
 {
-    if (p == NULL) return;
+    if (p == NULL || w == NULL) return;
 
     if (p->stamina <= 0) {
         printf("Нет выносливости для похода!\n");
@@ -120,7 +174,7 @@ void startAdventure(struct Player* p, int* day, int* hour)
     int floor = 1;
 
     while (1) {
-        int h, w;
+        int h, w_map;
         struct Map* m = NULL;
         int playerY = 0, playerX = 0;
         int upY = 0, upX = 0;
@@ -128,9 +182,9 @@ void startAdventure(struct Player* p, int* day, int* hour)
         /* Генерируем этаж, пока игрок и U не будут свободны */
         while (1) {
             h = rand_in_range(5, 30);
-            w = rand_in_range(5, 30);
+            w_map = rand_in_range(5, 30);
 
-            m = createMap(h, w, floor);
+            m = createMap(h, w_map, floor);
             if (m == NULL) {
                 printf("Ошибка выделения памяти!\n");
                 return;
@@ -139,8 +193,8 @@ void startAdventure(struct Player* p, int* day, int* hour)
             int obstacleChance = rand_in_range(15, 30);
 
             for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    if (y == 0 || y == h - 1 || x == 0 || x == w - 1)
+                for (int x = 0; x < w_map; x++) {
+                    if (y == 0 || y == h - 1 || x == 0 || x == w_map - 1)
                         m->cells[y][x] = CELL_WALL;
                     else {
                         int roll = rand_in_range(0, 99);
@@ -168,7 +222,7 @@ void startAdventure(struct Player* p, int* day, int* hour)
         char underPlayer = CELL_DOWN;
 
         /* Руны телепортации */
-        int maxRunes = (h - 2) * (w - 2) / 10;
+        int maxRunes = (h - 2) * (w_map - 2) / 10;
         if (maxRunes < 1) maxRunes = 1;
         if (maxRunes > 5) maxRunes = 5;
         int runesCount = rand_in_range(1, maxRunes);
@@ -184,8 +238,17 @@ void startAdventure(struct Player* p, int* day, int* hour)
         int emergency = 0;
 
         while (!nextFloor && !leaveTower && !emergency) {
-            printf("\n=== Башня: Этаж %d | Карта (%dx%d) ===\n", m->floor, m->width, m->height);
-            printHUD(p, m, *day, *hour);
+
+            /* Погода меняется при переходе на новый этаж */
+            if (floor > 1) {
+                changeWeather(w);
+                printf("\n--- Погода изменилась! ---\n");
+                printWeather(w);
+            }
+
+            printf("\n=== Башня: Этаж %d | Карта (%dx%d) ===\n",
+                m->floor, m->width, m->height);
+            printHUD(p, m, *day, *hour, w);
             printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | C - колонна | W - Стена(внутренняя) | # - Стена(внешняя) | @ - Игрок\n",
                 underPlayer);
             printMap(m);
@@ -218,6 +281,56 @@ void startAdventure(struct Player* p, int* day, int* hour)
             }
 
             char target = m->cells[nextY][nextX];
+
+            if (target == CELL_WALL || target == CELL_COLUMN || target == CELL_INNER_WALL) {
+                printf("Путь заблокирован (%c)!\n", target);
+                continue;
+            }
+
+            /* Ураган: 20% шанс, что героя сдует на соседнюю проходимую клетку */
+            if (w->type == WEATHER_HURRICANE && rand_in_range(1, 100) <= 20) {
+                printf("!!! Ураган! Героя сдуло ветром !!!\n");
+
+                int dY[4] = { -1, 1, 0, 0 };
+                int dX[4] = { 0, 0, -1, 1 };
+                int candidates[4];
+                int candCount = 0;
+
+                for (int i = 0; i < 4; i++) {
+                    int ny = playerY + dY[i];
+                    int nx = playerX + dX[i];
+                    char c = m->cells[ny][nx];
+                    if (c != CELL_WALL && c != CELL_COLUMN && c != CELL_INNER_WALL)
+                        candidates[candCount++] = i;
+                }
+
+                if (candCount > 0) {
+                    int pick = candidates[rand_in_range(0, candCount - 1)];
+                    nextY = playerY + dY[pick];
+                    nextX = playerX + dX[pick];
+                    target = m->cells[nextY][nextX];
+                    printf("Героя сдуло в клетку [%c] (%d, %d)\n", target, nextY, nextX);
+                }
+                else {
+                    printf("Ветер не смог сдвинуть героя — вокруг стены.\n");
+                }
+            }
+
+            /* Расход выносливости за шаг: ливень — в 2 раза больше */
+            int stepCost = (w->type == WEATHER_RAIN) ? 2 : 1;
+            p->stamina -= stepCost;
+            if (p->stamina < 0) p->stamina = 0;
+            printf("Шаг стоит %d выносливости (погода: %s)\n",
+                stepCost, weatherName(w->type));
+
+            /* Возвращаем старую клетку на место героя */
+            m->cells[playerY][playerX] = underPlayer;
+            playerY = nextY;
+            playerX = nextX;
+            p->x = playerX;
+            p->y = playerY;
+
+            /* Дальше — обработка target (CELL_UP / CELL_RUNE / обычный шаг) без изменений */
 
             if (target == CELL_WALL || target == CELL_COLUMN || target == CELL_INNER_WALL) {
                 printf("Путь заблокирован (%c)!\n", target);

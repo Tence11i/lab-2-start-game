@@ -28,7 +28,7 @@ enum MenuOption {
 
 int current_day = 1;
 int current_hour = 8;
-
+struct Weather g_weather;
 /* ---------- Время ---------- */
 
 static void showTime(void)
@@ -65,13 +65,17 @@ static void waitTime(void)
         hours = maxWait;
     }
 
+    int dayBefore = current_day;
     current_hour += hours;
     while (current_hour >= 24) {
         current_hour -= 24;
         current_day++;
     }
+    if (current_day != dayBefore)
+        changeWeather(&g_weather);
 
     printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
+    printWeather(&g_weather);
 }
 
 /* Лечь спать: следующий день, 8:00, полное восстановление */
@@ -79,8 +83,10 @@ static void sleepPlayer(struct Player* p)
 {
     current_day++;
     current_hour = 8;
+    changeWeather(&g_weather);
     restPlayer(p);
     printf("\nФермер проснулся! День %d, 8:00\n", current_day);
+    printWeather(&g_weather);
 }
 
 /* ---------- Жители ---------- */
@@ -186,8 +192,8 @@ int main(void)
     SetConsoleCP(65001);
 
     loadItemNames(item_names, "items.txt");
-
     srand((unsigned int)time(NULL));
+    initWeather(&g_weather);
 
     struct Player* player = NULL;
     int choice;
@@ -276,7 +282,7 @@ int main(void)
                 printf("Сначала создайте персонажа!\n");
                 break;
             }
-            startAdventure(player, &current_day, &current_hour);
+            startAdventure(player, &current_day, &current_hour, &g_weather);
             break;
 
         default:
