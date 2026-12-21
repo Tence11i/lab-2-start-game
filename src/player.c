@@ -58,8 +58,6 @@ void items_id(void)
         "5 - Золото \n6 - Алмаз \n7 - Монета \n8 - Факел \n9 - Коса \n\n");
 }
 
-/* ---------- Жизненный цикл ---------- */
-
 struct Player* createPlayer(void)
 {
     struct Player* p = (struct Player*)malloc(sizeof(struct Player));
@@ -82,6 +80,8 @@ struct Player* createPlayer(void)
     p->gold = 0;
     p->x = 0;
     p->y = 0;
+    p->attack = 5;
+    p->defense = 2;
 
     for (int i = 0; i < INV_SLOTS; i++) p->inventory[i] = 0;
     p->inventory[0] = 1;
@@ -94,12 +94,10 @@ struct Player* createPlayer(void)
 void destroyPlayer(struct Player** p)
 {
     if (p == NULL || *p == NULL) return;
-    printf("Удаляем персонажа \"%s\" (адрес в памяти: %p)...\n", (*p)->name, (void*)(*p));
+    printf("Удаляем персонажа \"%s\"\n", (*p)->name, (void*)(*p));
     free(*p);
     *p = NULL;
 }
-
-/* ---------- Карточка и инвентарь ---------- */
 
 void showPlayerCard(struct Player* p, int day, int hour)
 {
@@ -107,6 +105,7 @@ void showPlayerCard(struct Player* p, int day, int hour)
     printf("Имя: %s\n", p->name);
     printf("HP: %d/%d\n", p->hp, p->max_hp);
     printf("Выносливость: %d/%d\n", p->stamina, p->max_stamina);
+    printf("Атака: %d | Защита: %d\n", p->attack, p->defense);
     printf("Золото: %d\n", p->gold);
     printf("Время: День %d, %d:00\n", day, hour);
     printf("Инвентарь:\n");
@@ -241,6 +240,7 @@ void write_diary(struct Player* p, int day, int hour)
     fprintf(f, "Время: День %d, %d:00\n", day, hour);
     fprintf(f, "HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
         p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold);
+    fprintf(f, "Атака: %d | Защита: %d\n", p->attack, p->defense);
     fprintf(f, "Инвентарь:\n");
 
     for (int i = 0; i < INV_SLOTS; i++) {

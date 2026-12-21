@@ -8,6 +8,7 @@ char entityChar(enum EntityType t)
     case ENT_BOX:     return 'B';
     case ENT_COLUMN:  return 'C';
     case ENT_MONSTER: return 'M';
+    case ENT_HEAL:    return '+';
     default:          return '?';
     }
 }
@@ -18,6 +19,7 @@ int entityBaseHp(enum EntityType t)
     case ENT_BOX:     return 10;
     case ENT_COLUMN:  return 25;
     case ENT_MONSTER: return 30;
+    case ENT_HEAL:    return 1;
     default:          return 10;
     }
 }
@@ -45,9 +47,9 @@ int entityBaseDef(enum EntityType t)
 int entityBaseDrop(enum EntityType t)
 {
     switch (t) {
-    case ENT_BOX:     return ITEM_TREE;   /* 1 - Дерево */
-    case ENT_COLUMN:  return ITEM_STONE;  /* 2 - Камень */
-    case ENT_MONSTER: return ITEM_COIN;   /* 7 - Монета */
+    case ENT_BOX:     return ITEM_TREE;
+    case ENT_COLUMN:  return ITEM_STONE;
+    case ENT_MONSTER: return ITEM_COIN;
     default:          return ITEM_NONE;
     }
 }
@@ -72,7 +74,6 @@ struct Entity* createEntities(int count, int floor, int mapH, int mapW, int* out
         int y = rand_in_range(1, mapH - 2);
         int x = rand_in_range(1, mapW - 2);
 
-        /* Не ставим поверх других сущностей */
         int occupied = 0;
         for (int i = 0; i < created; i++) {
             if (ents[i].y == y && ents[i].x == x) { occupied = 1; break; }
@@ -83,12 +84,15 @@ struct Entity* createEntities(int count, int floor, int mapH, int mapW, int* out
         e->y = y;
         e->x = x;
         e->alive = 1;
+        e->heal_hp = 0;
+        e->heal_stamina = 0;
 
-        /* Распределение типов: 50% коробки, 25% колонны, 25% монстры */
+        /* 40% коробки, 20% колонны, 25% монстры, 15% аптечки */
         int roll = rand_in_range(0, 99);
-        if (roll < 50)      e->type = ENT_BOX;
-        else if (roll < 75) e->type = ENT_COLUMN;
-        else                e->type = ENT_MONSTER;
+        if (roll < 40)      e->type = ENT_BOX;
+        else if (roll < 60) e->type = ENT_COLUMN;
+        else if (roll < 85) e->type = ENT_MONSTER;
+        else                e->type = ENT_HEAL;
 
         double multHp = pow(ENT_HP_MULT, floor - 1);
         double multAtk = pow(ENT_ATK_MULT, floor - 1);
@@ -102,6 +106,11 @@ struct Entity* createEntities(int count, int floor, int mapH, int mapW, int* out
         e->defense = (int)(entityBaseDef(e->type) * multDef);
 
         e->drop_item_id = entityBaseDrop(e->type);
+
+        if (e->type == ENT_HEAL) {
+            e->heal_hp = rand_in_range(10, 25);
+            e->heal_stamina = rand_in_range(5, 15);
+        }
 
         created++;
     }

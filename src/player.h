@@ -9,7 +9,6 @@
 #define INV_SLOTS    10
 #define MAX_ITEMS    10
 
-// Идентификаторы предметов (используются как индексы в item_names/inventory)
 enum ItemId {
     ITEM_NONE = 0,
     ITEM_TREE = 1,
@@ -30,18 +29,17 @@ struct Player {
     int stamina;
     int max_stamina;
     int gold;
-    int x, y;                    // Координаты на карте приключения
-    int inventory[INV_SLOTS];    // ID предметов в слотах
+    int x, y;
+    int attack;      /* базовая сила удара */
+    int defense;     /* базовая защита */
+    int inventory[INV_SLOTS];
 };
 
-// Каталог названий предметов (заполняется из items.txt или по умолчанию)
 extern char item_names[MAX_ITEMS][MAX_NAME_LEN];
 
-// Жизненный цикл
 struct Player* createPlayer(void);
 void destroyPlayer(struct Player** p);
 
-// Карточка и инвентарь
 void showPlayerCard(struct Player* p, int day, int hour);
 void show_inventory(struct Player* p);
 void put_item(struct Player* p);
@@ -49,11 +47,8 @@ void throw_item(struct Player* p);
 void fav_item(struct Player* p);
 void search_item(struct Player* p);
 void write_diary(struct Player* p, int day, int hour);
-
-// Отдых
 void restPlayer(struct Player* p);
 
-// Загрузка названий предметов
 void fillDefaultNames(char names[MAX_ITEMS][MAX_NAME_LEN]);
 int  loadItemNames(char names[MAX_ITEMS][MAX_NAME_LEN], const char* filename);
 void items_id(void);

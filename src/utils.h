@@ -8,5 +8,7 @@
 int  rand_in_range(int min, int max);
 void readLine(char* buf, size_t size);
 int  safeInt(void);
+void clearscreen(void);
+
 
 #endif

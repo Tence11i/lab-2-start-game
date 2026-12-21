@@ -1,5 +1,13 @@
 #include "utils.h"
 
+void clearscreen() {
+#ifdef _WIN32
+    system("cls");
+#else
+    system("clear");
+#endif
+}
+
 int rand_in_range(int min_num, int max_num)
 {
     return min_num + rand() % (max_num - min_num + 1);

@@ -3,11 +3,11 @@
 
 #include "player.h"
 
-/* Типы объектов на карте */
 enum EntityType {
     ENT_BOX = 0,      /* B - коробка */
     ENT_COLUMN = 1,   /* C - колонна */
-    ENT_MONSTER = 2   /* M - монстр */
+    ENT_MONSTER = 2,  /* M - монстр */
+    ENT_HEAL = 3      /* + - аптечка/ягоды */
 };
 
 struct Entity {
@@ -17,11 +17,12 @@ struct Entity {
     int max_hp;
     int attack;
     int defense;
-    int drop_item_id;   /* ID предмета из items.txt, 0 если нет */
+    int drop_item_id;
     int alive;
+    int heal_hp;        /* сколько HP восстановит + */
+    int heal_stamina;   /* сколько выносливости восстановит + */
 };
 
-/* Константы роста характеристик с глубиной этажа */
 #define ENT_HP_MULT      1.15
 #define ENT_ATK_MULT     1.10
 #define ENT_DEF_MULT     1.05

@@ -1,8 +1,7 @@
 #include "map.h"
 #include "utils.h"
 #include <time.h>
-
-/* ---------- Управление памятью ---------- */
+#include <math.h>
 
 char** allocMemory(int height, int width)
 {
@@ -50,8 +49,6 @@ void destroyMap(struct Map* m)
     free(m);
 }
 
-/* ---------- Вспомогательные ---------- */
-
 void printMap(struct Map* m)
 {
     for (int y = 0; y < m->height; y++) {
@@ -80,7 +77,8 @@ int isSurrounded(struct Map* m, int y, int x)
 
     for (int i = 0; i < 4; i++) {
         char cell = m->cells[y + dY[i]][x + dX[i]];
-        if (cell != CELL_WALL && cell != CELL_COLUMN && cell != CELL_INNER_WALL)
+        if (cell == CELL_EMPTY || cell == CELL_PLAYER ||
+            cell == CELL_UP || cell == CELL_DOWN || cell == CELL_RUNE)
             return 0;
     }
     return 1;
@@ -138,8 +136,6 @@ void printWeather(const struct Weather* w)
         weatherName(w->type), w->temperature, w->wind_strength);
 }
 
-/* ---------- Приключение ---------- */
-
 static void printHUD(struct Player* p, struct Map* m, int day, int hour, const struct Weather* w)
 {
     printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %d:00\n",
@@ -152,10 +148,66 @@ static void printHUD(struct Player* p, struct Map* m, int day, int hour, const s
         weatherName(w->type), w->temperature, w->wind_strength);
 }
 
-/* Проверка: не наступило ли 02:00 ночи (или позже) */
 static int isNightTime(int hour)
 {
     return (hour >= 2 && hour < 8);
+}
+
+/* Проверка клетки на сущность */
+static struct Entity* entityAtCell(struct Entity* ents, int count, int y, int x)
+{
+    for (int i = 0; i < count; i++) {
+        if (ents[i].alive && ents[i].y == y && ents[i].x == x)
+            return &ents[i];
+    }
+    return NULL;
+}
+/* ---------- Журнал события и дневник ---------- */
+
+static char g_last_event[160] = "";
+
+static void setLastEvent(const char* text)
+{
+    if (text == NULL) { g_last_event[0] = '\0'; return; }
+    strncpy(g_last_event, text, sizeof(g_last_event) - 1);
+    g_last_event[sizeof(g_last_event) - 1] = '\0';
+}
+
+static void printLastEvent(void)
+{
+    printf("Последнее событие: %s\n", g_last_event[0] ? g_last_event : "(пока ничего)");
+}
+
+static void appendAdventureDiary(int day, int floor, int resources, int monsters)
+{
+    FILE* f = fopen("diary.txt", "a");
+    if (f == NULL) return;
+    fprintf(f, "=== Поход завершён ===\n");
+    fprintf(f, "День: %d | Этаж: %d\n", day, floor);
+    fprintf(f, "Добыто ресурсов: %d | Побеждено монстров: %d\n\n",
+        resources, monsters);
+    fclose(f);
+}
+
+/* Формула урона: Атака - (Защита / 2), но не менее 1 */
+static int calcDamage(int attack, int defense)
+{
+    int dmg = attack - (defense / 2);
+    if (dmg < 1) dmg = 1;
+    return dmg;
+}
+
+/* Добавление предмета в первый свободный слот (id == 0) */
+static int addItemToInventory(struct Player* p, int item_id)
+{
+    if (item_id <= 0 || item_id >= MAX_ITEMS) return 0;
+    for (int i = 0; i < INV_SLOTS; i++) {
+        if (p->inventory[i] == ITEM_NONE) {
+            p->inventory[i] = item_id;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
@@ -172,6 +224,8 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
     }
 
     int floor = 1;
+    int resourcesCollected = 0;
+    int monstersDefeated = 0;
 
     while (1) {
         int h, w_map;
@@ -179,7 +233,6 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
         int playerY = 0, playerX = 0;
         int upY = 0, upX = 0;
 
-        /* Генерируем этаж, пока игрок и U не будут свободны */
         while (1) {
             h = rand_in_range(5, 30);
             w_map = rand_in_range(5, 30);
@@ -190,19 +243,12 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 return;
             }
 
-            int obstacleChance = rand_in_range(15, 30);
-
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w_map; x++) {
                     if (y == 0 || y == h - 1 || x == 0 || x == w_map - 1)
                         m->cells[y][x] = CELL_WALL;
-                    else {
-                        int roll = rand_in_range(0, 99);
-                        if (roll < obstacleChance)
-                            m->cells[y][x] = (rand_in_range(0, 1) == 0) ? CELL_COLUMN : CELL_INNER_WALL;
-                        else
-                            m->cells[y][x] = CELL_EMPTY;
-                    }
+                    else
+                        m->cells[y][x] = CELL_EMPTY;
                 }
             }
 
@@ -217,6 +263,24 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
 
             destroyMap(m);
             m = NULL;
+        }
+
+        /* Генерация сущностей: количество зависит от площади карты */
+        int area = (h - 2) * (w_map - 2);
+        int entCount = area / 18;
+        if (entCount < 3) entCount = 3;
+        if (entCount > 40) entCount = 40;
+
+        int actualEnts = 0;
+        struct Entity* ents = createEntities(entCount, floor, h, w_map, &actualEnts);
+
+        /* Размещаем сущности на карте, не на клетках игрока и U */
+        if (ents != NULL) {
+            for (int i = 0; i < actualEnts; i++) {
+                if (ents[i].y == playerY && ents[i].x == playerX) { ents[i].alive = 0; continue; }
+                if (ents[i].y == upY && ents[i].x == upX) { ents[i].alive = 0; continue; }
+                m->cells[ents[i].y][ents[i].x] = entityChar(ents[i].type);
+            }
         }
 
         char underPlayer = CELL_DOWN;
@@ -238,18 +302,14 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
         int emergency = 0;
 
         while (!nextFloor && !leaveTower && !emergency) {
-
-            /* Погода меняется при переходе на новый этаж */
-            if (floor > 1) {
-                changeWeather(w);
-                printf("\n--- Погода изменилась! ---\n");
-                printWeather(w);
-            }
+            clearscreen();
+            
 
             printf("\n=== Башня: Этаж %d | Карта (%dx%d) ===\n",
                 m->floor, m->width, m->height);
             printHUD(p, m, *day, *hour, w);
-            printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | C - колонна | W - Стена(внутренняя) | # - Стена(внешняя) | @ - Игрок\n",
+            printLastEvent();
+            printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | B - коробка | C - колонна | M - монстр | # - стена | @ - игрок\n",
                 underPlayer);
             printMap(m);
             printf("Ход (W - вверх, A - влево, S - вниз, D - вправо, Q - домой): ");
@@ -282,12 +342,12 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
 
             char target = m->cells[nextY][nextX];
 
-            if (target == CELL_WALL || target == CELL_COLUMN || target == CELL_INNER_WALL) {
-                printf("Путь заблокирован (%c)!\n", target);
+            if (target == CELL_WALL) {
+                printf("Путь заблокирован (стена)!\n");
                 continue;
             }
 
-            /* Ураган: 20% шанс, что героя сдует на соседнюю проходимую клетку */
+            /* Ураган */
             if (w->type == WEATHER_HURRICANE && rand_in_range(1, 100) <= 20) {
                 printf("!!! Ураган! Героя сдуло ветром !!!\n");
 
@@ -300,7 +360,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     int ny = playerY + dY[i];
                     int nx = playerX + dX[i];
                     char c = m->cells[ny][nx];
-                    if (c != CELL_WALL && c != CELL_COLUMN && c != CELL_INNER_WALL)
+                    if (c == CELL_EMPTY || c == CELL_UP || c == CELL_DOWN || c == CELL_RUNE)
                         candidates[candCount++] = i;
                 }
 
@@ -316,32 +376,125 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 }
             }
 
-            /* Расход выносливости за шаг: ливень — в 2 раза больше */
             int stepCost = (w->type == WEATHER_RAIN) ? 2 : 1;
             p->stamina -= stepCost;
             if (p->stamina < 0) p->stamina = 0;
             printf("Шаг стоит %d выносливости (погода: %s)\n",
                 stepCost, weatherName(w->type));
 
-            /* Возвращаем старую клетку на место героя */
-            m->cells[playerY][playerX] = underPlayer;
-            playerY = nextY;
-            playerX = nextX;
-            p->x = playerX;
-            p->y = playerY;
+            /* Обработка сущности на целевой клетке */
+            struct Entity* ent = entityAtCell(ents, actualEnts, nextY, nextX);
+            if (ent != NULL) {
+                p->stamina -= 2;
+                if (p->stamina < 0) p->stamina = 0;
 
-            /* Дальше — обработка target (CELL_UP / CELL_RUNE / обычный шаг) без изменений */
+                if (ent->type == ENT_HEAL) {
+                    /* Сбор аптечки: перемещаемся на клетку, лечимся, + исчезает */
+                    m->cells[playerY][playerX] = underPlayer;
+                    playerY = nextY;
+                    playerX = nextX;
+                    p->x = playerX;
+                    p->y = playerY;
+                    underPlayer = CELL_EMPTY;
 
-            if (target == CELL_WALL || target == CELL_COLUMN || target == CELL_INNER_WALL) {
-                printf("Путь заблокирован (%c)!\n", target);
-                continue;
+                    p->hp += ent->heal_hp;
+                    if (p->hp > p->max_hp) p->hp = p->max_hp;
+                    p->stamina += ent->heal_stamina;
+                    if (p->stamina > p->max_stamina) p->stamina = p->max_stamina;
+
+                    ent->alive = 0;
+                    m->cells[playerY][playerX] = CELL_PLAYER;
+
+                    char ev[160];
+                    snprintf(ev, sizeof(ev), "Собрана аптечка: +%d HP, +%d выносливости",
+                        ent->heal_hp, ent->heal_stamina);
+                    setLastEvent(ev);
+                    printf("%s\n", ev);
+                }
+                else if (ent->type == ENT_MONSTER) {
+                    /* Стычка: обмен ударами, бой до победы или обморока */
+                    int playerDmg = calcDamage(p->attack, ent->defense);
+                    ent->hp -= playerDmg;
+
+                    char ev[160];
+                    snprintf(ev, sizeof(ev), "Удар по монстру: -%d HP (у монстра %d/%d)",
+                        playerDmg, ent->hp > 0 ? ent->hp : 0, ent->max_hp);
+                    setLastEvent(ev);
+                    printf("%s\n", ev);
+
+                    if (ent->hp <= 0) {
+                        ent->alive = 0;
+                        m->cells[nextY][nextX] = CELL_EMPTY;
+                        monstersDefeated++;
+
+                        int reward = rand_in_range(5, 15);
+                        p->gold += reward;
+                        printf("Монстр побеждён! +%d золота\n", reward);
+
+                        if (rand_in_range(1, 100) <= 60) {
+                            int drop = ent->drop_item_id;
+                            if (addItemToInventory(p, drop)) {
+                                snprintf(ev, sizeof(ev), "Трофей: %s", item_names[drop]);
+                                setLastEvent(ev);
+                                printf("%s\n", ev);
+                            }
+                            else {
+                                setLastEvent("Рюкзак полон!");
+                                printf("Рюкзак полон!\n");
+                            }
+                        }
+                    }
+                    else {
+                        int monsterDmg = calcDamage(ent->attack, p->defense);
+                        p->hp -= monsterDmg;
+                        snprintf(ev, sizeof(ev), "Монстр нанёс -%d HP (у вас %d/%d)",
+                            monsterDmg, p->hp > 0 ? p->hp : 0, p->max_hp);
+                        setLastEvent(ev);
+                        printf("%s\n", ev);
+
+                        if (p->hp <= 0) {
+                            printf("!!! Герой погиб !!!\n");
+                            emergency = 1;
+                            break;
+                        }
+                    }
+                }
+                else {
+                    /* Добыча ресурса (B или C): прочность уменьшается на attack */
+                    ent->hp -= p->attack;
+                    char ev[160];
+                    snprintf(ev, sizeof(ev), "Добыча %c: -%d прочности (осталось %d)",
+                        entityChar(ent->type), p->attack, ent->hp > 0 ? ent->hp : 0);
+                    setLastEvent(ev);
+                    printf("%s\n", ev);
+
+                    if (ent->hp <= 0) {
+                        ent->alive = 0;
+                        m->cells[nextY][nextX] = CELL_EMPTY;
+                        resourcesCollected++;
+
+                        int drop = ent->drop_item_id;
+                        if (addItemToInventory(p, drop)) {
+                            snprintf(ev, sizeof(ev), "Вы разрушили объект и получили: %s!",
+                                item_names[drop]);
+                            setLastEvent(ev);
+                            printf("%s\n", ev);
+                        }
+                        else {
+                            setLastEvent("Рюкзак полон!");
+                            printf("Рюкзак полон!\n");
+                        }
+                    }
+                }
+
+                if (p->stamina <= 0) {
+                    printf("\n!!! Герой падает без сил (выносливость 0) !!!\n");
+                    emergency = 1;
+                }
+                continue;   /* шаг не выполняется — взаимодействие вместо шага */
             }
 
-            /* Успешный шаг — тратим 1 выносливости */
-            p->stamina--;
-            if (p->stamina < 0) p->stamina = 0;
-
-            /* Возвращаем старую клетку на место героя */
+            /* Успешный шаг */
             m->cells[playerY][playerX] = underPlayer;
             playerY = nextY;
             playerX = nextX;
@@ -352,8 +505,12 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 printf("Вы нашли лестницу вверх и поднимаетесь на этаж %d!\n", m->floor + 1);
                 floor++;
                 nextFloor = 1;
+                if (floor > 1) {
+                    changeWeather(w);
+                    printf("\n--- Погода изменилась! ---\n");
+                    printWeather(w);
+                }
 
-                /* Расход на переход + награда */
                 p->stamina -= 5;
                 if (p->stamina < 0) p->stamina = 0;
 
@@ -373,7 +530,9 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 do {
                     findFreeCell(m, &safeY, &safeX);
                     attempts++;
-                } while (isSurrounded(m, safeY, safeX) && attempts < 100);
+                } while ((isSurrounded(m, safeY, safeX) ||
+                    entityAtCell(ents, actualEnts, safeY, safeX) != NULL) &&
+                    attempts < 100);
 
                 playerY = safeY;
                 playerX = safeX;
@@ -387,7 +546,6 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 m->cells[playerY][playerX] = CELL_PLAYER;
             }
 
-            /* Проверка экстренной эвакуации */
             if (p->stamina <= 0) {
                 printf("\n!!! Герой падает без сил (выносливость 0) !!!\n");
                 emergency = 1;
@@ -398,6 +556,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
             }
         }
 
+        destroyEntities(&ents);
         destroyMap(m);
         m = NULL;
 
@@ -406,14 +565,15 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
             p->gold -= loss;
             printf("Спасательная служба доставила героя домой. Забрано золота: %d (осталось: %d)\n",
                 loss, p->gold);
-            /* Возвращаем домой: время = утро следующего дня, восстановление */
             *day += 1;
             *hour = 8;
             restPlayer(p);
+            appendAdventureDiary(*day, floor, resourcesCollected, monstersDefeated);
             break;
         }
 
         if (leaveTower) {
+            appendAdventureDiary(*day, floor, resourcesCollected, monstersDefeated);
             break;
         }
     }
