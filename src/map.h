@@ -7,21 +7,21 @@
 
 /* ---------- Погода ---------- */
 enum WeatherType {
-    WEATHER_CLEAR = 0,  
-    WEATHER_RAIN = 1,  
-    WEATHER_FOG = 2,  
-    WEATHER_HURRICANE = 3   
+    WEATHER_CLEAR = 0,
+    WEATHER_RAIN = 1,
+    WEATHER_FOG = 2,
+    WEATHER_HURRICANE = 3
 };
 
 struct Weather {
-    enum WeatherType type;  
-    int temperature;        
-    int wind_strength;     
+    enum WeatherType type;
+    int temperature;
+    int wind_strength;
 };
 
 /* ---------- Карта ---------- */
 struct Map {
-    char** cells;   
+    char** cells;
     int width;
     int height;
     int floor;      // Счётчик пройденных этажей/локаций
