@@ -24,12 +24,11 @@ enum CharMenu {
 enum MenuOption {
     MENU_EXIT = 0,
     MENU_CHAR = 1,
-    MENU_CARD = 2,
-    MENU_TIME = 3,
-    MENU_INVENTORY = 4,
-    MENU_DIARY = 5,
-    MENU_VILLAGERS = 6,
-    MENU_ADVENTURE = 7
+    MENU_TIME = 2,
+    MENU_INVENTORY = 3,
+    MENU_DIARY = 4,
+    MENU_VILLAGERS = 5,
+    MENU_ADVENTURE = 6
 };
 
 enum InvMenu {
@@ -164,15 +163,15 @@ static void printMenu(struct Player* p)
         printf("Персонаж ещё не создан.\n");
     printf("Введите номер действия:\n");
     printf(" 1. Меню Персонажа.\n");
-    printf(" 3. Меню Управления Временем.\n");
-    printf(" 4. Меню Управления Инвентарём.\n");
-    printf(" 5. Записать состояние в дневник фермера.\n");
-    printf(" 6. Проверить расположение жителей.\n");
-    printf(" 7. Отправиться в приключение.\n");
+    printf(" 2. Меню Управления Временем.\n");
+    printf(" 3. Меню Управления Инвентарём.\n");
+    printf(" 4. Записать состояние в дневник фермера.\n");
+    printf(" 5. Проверить расположение жителей.\n");
+    printf(" 6. Отправиться в приключение.\n");
     printf(" 0. Выход.\n\n");
 }
 
-int main(void)
+int main(int argc, char* argv[])
 {
     SetConsoleOutputCP(65001);
     SetConsoleCP(65001);
@@ -182,6 +181,14 @@ int main(void)
     initWeather(&g_weather);
 
     struct Player* player = NULL;
+
+    if (argc > 1) {
+        printf("Загружаем профиль из файла: %s\n", argv[1]);
+        player = loadPlayerFromFile(argv[1]);
+        if (player == NULL)
+            printf("Не удалось загрузить профиль, запуск в обычном режиме.\n");
+    }
+
     int choice;
 
     do {

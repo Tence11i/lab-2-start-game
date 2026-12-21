@@ -35,6 +35,7 @@ struct Stats {
     double total_time;
 
     time_t created_at;   /* момент создания персонажа */
+    time_t session_start;     /* начало текущей сессии */
 };
 
 struct Player {

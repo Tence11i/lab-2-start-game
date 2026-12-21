@@ -32,6 +32,12 @@ int savePlayer(struct Player* p)
         return 0;
     }
 
+    {
+        double session = difftime(time(NULL), p->stats.session_start);
+        p->stats.total_time += session;
+        p->stats.session_start = time(NULL);
+    }
+
     fprintf(f, "name=%s\n", p->name);
     fprintf(f, "hp=%d\n", p->hp);
     fprintf(f, "max_hp=%d\n", p->max_hp);
@@ -79,11 +85,13 @@ static int getDouble(FILE* f, const char* key, double* out)
     return 1;
 }
 
-struct Player* loadPlayer(void)
+struct Player* loadPlayerFromFile(const char* filename)
 {
-    FILE* f = fopen(SAVE_FILE, "r");
+    if (filename == NULL) return NULL;
+
+    FILE* f = fopen(filename, "r");
     if (f == NULL) {
-        printf("Файл сохранения %s не найден!\n", SAVE_FILE);
+        printf("Файл сохранения %s не найден!\n", filename);
         return NULL;
     }
 
@@ -94,7 +102,6 @@ struct Player* loadPlayer(void)
         return NULL;
     }
 
-    /* Имя */
     if (!readKeyValue(f, "name", p->name, sizeof(p->name))) {
         printf("Ошибка: файл сохранения повреждён (нет имени)!\n");
         free(p);
@@ -102,7 +109,6 @@ struct Player* loadPlayer(void)
         return NULL;
     }
 
-    /* Обязательные числовые поля */
     if (!getInt(f, "hp", &p->hp) ||
         !getInt(f, "max_hp", &p->max_hp) ||
         !getInt(f, "stamina", &p->stamina) ||
@@ -120,7 +126,6 @@ struct Player* loadPlayer(void)
         return NULL;
     }
 
-    /* Инвентарь */
     for (int i = 0; i < INV_SLOTS; i++) {
         char key[32];
         snprintf(key, sizeof(key), "inv%d", i);
@@ -134,7 +139,6 @@ struct Player* loadPlayer(void)
             p->inventory[i] = ITEM_NONE;
     }
 
-    /* Статистика */
     initStats(&p->stats);
     getInt(f, "stats_total_steps", &p->stats.total_steps);
     getInt(f, "stats_resources_collected", &p->stats.resources_collected);
@@ -147,13 +151,22 @@ struct Player* loadPlayer(void)
 
     {
         char buf[64];
-        if (readKeyValue(f, "stats_created_at", buf, sizeof(buf)))
+        if (readKeyValue(f, "stats_created_at", buf, sizeof(buf))) {
             p->stats.created_at = (time_t)atoll(buf);
-        else
+        }
+        else {
             p->stats.created_at = time(NULL);
+        }
+
+        p->stats.session_start = time(NULL);
     }
 
     fclose(f);
-    printf("Персонаж \"%s\" загружен из %s!\n", p->name, SAVE_FILE);
+    printf("Персонаж \"%s\" загружен из %s!\n", p->name, filename);
     return p;
+}
+
+struct Player* loadPlayer(void)
+{
+    return loadPlayerFromFile(SAVE_FILE);
 }

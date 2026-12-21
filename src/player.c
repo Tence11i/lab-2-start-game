@@ -364,6 +364,7 @@ void initStats(struct Stats* s)
     s->min_floor_time = -1.0;
     s->total_time = 0.0;
     s->created_at = time(NULL);
+    s->session_start = time(NULL);
 }
 
 void showStats(struct Player* p)
@@ -375,8 +376,10 @@ void showStats(struct Player* p)
 
     struct Stats* s = &p->stats;
 
-    /* Актуальное суммарное время с момента создания */
-    s->total_time = difftime(time(NULL), s->created_at);
+    /* Время текущей запущенной сессии + накопленное за прошлые запуски */
+    double session = difftime(time(NULL), s->session_start);
+    s->total_time += session;
+    s->session_start = time(NULL);
 
     printf("\n==== Статистика ====\n");
     printf("Имя: %s\n", p->name);
