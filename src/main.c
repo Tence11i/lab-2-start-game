@@ -6,21 +6,30 @@
 #include "player.h"
 #include "utils.h"
 #include "entity.h"
+#include "save.h"
 
 #define MAX_NPCS 50
 #define LINE_LEN 128
 
 /* Перечисление пунктов меню */
+
+enum CharMenu {
+    MENU_CREATE = 1,
+    MENU_LOAD = 2,
+    MENU_SAVE = 3,
+    MENU_SHOWCARD = 4,
+    MENU_SHOWSTATS = 5
+};
+
 enum MenuOption {
     MENU_EXIT = 0,
-    MENU_CREATE = 1,
+    MENU_CHAR = 1,
     MENU_CARD = 2,
     MENU_TIME = 3,
     MENU_INVENTORY = 4,
     MENU_DIARY = 5,
     MENU_VILLAGERS = 6,
-    MENU_ADVENTURE = 7,
-    MENU_STATS = 8
+    MENU_ADVENTURE = 7
 };
 
 enum InvMenu {
@@ -118,9 +127,19 @@ static void checkVillagers(struct Player* p)
 
 /* ---------- Меню ---------- */
 
+static void printCharMenu()
+{
+    printf("\n==== Меню Персонажа ====\n");
+    printf(" 1. Создать / Пересоздать персонажа.\n");
+    printf(" 2. Загрузить персонажа.\n");
+    printf(" 3. Сохранить персонажа.\n");
+    printf(" 4. Карточка персонажа.\n");
+    printf(" 5. Показать статистику.\n");
+}
+
 static void printInvMenu()
 {
-    printf("\n==== Меню управления инвентарём ====\n");
+    printf("\n==== Меню Управления Инвентарём ====\n");
     printf(" 1. Посмотреть инвентарь.\n");
     printf(" 2. Положить предмет в слот.\n");
     printf(" 3. Выбросить предмет.\n");
@@ -130,7 +149,7 @@ static void printInvMenu()
 
 static void printTimeMenu()
 {
-    printf("\n==== Меню управления временем ====\n");
+    printf("\n==== Меню Управления Временем ====\n");
     printf(" 1. Посмотреть на часы.\n");
     printf(" 2. Пропустить время(ждать)\n");
     printf(" 3. Отдых(лечь спать)\n");
@@ -144,14 +163,12 @@ static void printMenu(struct Player* p)
     else
         printf("Персонаж ещё не создан.\n");
     printf("Введите номер действия:\n");
-    printf(" 1. Создать / пересоздать персонажа.\n");
-    printf(" 2. Карточка персонажа.\n");
-    printf(" 3. Меню управления временем.\n");
-    printf(" 4. Меню управления инвентарём.\n");
+    printf(" 1. Меню Персонажа.\n");
+    printf(" 3. Меню Управления Временем.\n");
+    printf(" 4. Меню Управления Инвентарём.\n");
     printf(" 5. Записать состояние в дневник фермера.\n");
     printf(" 6. Проверить расположение жителей.\n");
     printf(" 7. Отправиться в приключение.\n");
-    printf(" 8. Показать статистику.\n");
     printf(" 0. Выход.\n\n");
 }
 
@@ -174,31 +191,73 @@ int main(void)
         switch (choice) {
 
         case MENU_EXIT:
-            printf("\nВыход...\n");
+            printf("\nВыход...\n");  
             break;
 
-        case MENU_CREATE:
+        case MENU_CHAR:
+        {
             clearscreen();
-            if (player != NULL) {
-                printf("Персонаж уже существует! Точно удалить его и создать нового? (1 - да, 0 - нет): ");
-                int ans = safeInt();
-                if (ans != 1) {
-                    printf("Отмена создания.\n");
+            printCharMenu();
+            int choice_char = safeInt();
+
+            switch (choice_char)
+            {
+            case MENU_CREATE:
+                if (player != NULL) {
+                    printf("Персонаж уже существует! Точно удалить его и создать нового? (1 - да, 0 - нет): ");
+                    int ans = safeInt();
+                    if (ans != 1) {
+                        printf("Отмена создания.\n");
+                        break;
+                    }
+                    destroyPlayer(&player);
+                }
+                player = createPlayer();
+                break;
+
+            case MENU_LOAD:
+                clearscreen();
+                {
+                    struct Player* loaded = loadPlayer();
+                    if (loaded != NULL) {
+                        if (player != NULL)
+                            destroyPlayer(&player);
+                        player = loaded;
+                    }
+                }
+                break;
+
+            case MENU_SAVE:
+                clearscreen();
+                if (player == NULL) {
+                    printf("Персонаж ещё не создан! Сохранять нечего.\n");
                     break;
                 }
-                destroyPlayer(&player);
-            }
-            player = createPlayer();
-            break;
+                savePlayer(player);
+                break;
 
-        case MENU_CARD:
-            clearscreen();
-            if (player == NULL) {
-                printf("Персонаж ещё не создан!\n");
+            case MENU_SHOWCARD:
+                clearscreen();
+                if (player == NULL) {
+                    printf("Персонаж ещё не создан!\n");
+                    break;
+                }
+                showPlayerCard(player, player->current_day, player->current_hour);
+                break;
+
+            case MENU_SHOWSTATS:
+                clearscreen();
+                if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+                showStats(player);
+                break;
+
+            default:
+                clearscreen();
+                printf("Нет такого пункта меню.\n");
                 break;
             }
-            showPlayerCard(player, player->current_day, player->current_hour);
             break;
+        }
 
         case MENU_TIME:
         {
@@ -279,12 +338,6 @@ int main(void)
                 break;
             }
             startAdventure(player, &player->current_day, &player->current_hour, &g_weather);
-            break;
-
-        case MENU_STATS:
-            clearscreen();
-            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
-            showStats(player);
             break;
 
         default:
