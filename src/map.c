@@ -3,6 +3,9 @@
 #include <time.h>
 #include <math.h>
 
+#define EVENT_LOG_SIZE 4
+#define EVENT_LEN      160
+
 char** allocMemory(int height, int width)
 {
     char** mem = (char**)malloc((size_t)height * sizeof(char*));
@@ -164,18 +167,36 @@ static struct Entity* entityAtCell(struct Entity* ents, int count, int y, int x)
 }
 /* ---------- Журнал события и дневник ---------- */
 
-static char g_last_event[160] = "";
+
+
+static char g_event_log[EVENT_LOG_SIZE][EVENT_LEN];
+static int  g_event_count = 0;
 
 static void setLastEvent(const char* text)
 {
-    if (text == NULL) { g_last_event[0] = '\0'; return; }
-    strncpy(g_last_event, text, sizeof(g_last_event) - 1);
-    g_last_event[sizeof(g_last_event) - 1] = '\0';
+    if (text == NULL) return;
+    if (g_event_count < EVENT_LOG_SIZE) {
+        strncpy(g_event_log[g_event_count], text, EVENT_LEN - 1);
+        g_event_log[g_event_count][EVENT_LEN - 1] = '\0';
+        g_event_count++;
+    }
+    else {
+        for (int i = 1; i < EVENT_LOG_SIZE; i++)
+            strcpy(g_event_log[i - 1], g_event_log[i]);
+        strncpy(g_event_log[EVENT_LOG_SIZE - 1], text, EVENT_LEN - 1);
+        g_event_log[EVENT_LOG_SIZE - 1][EVENT_LEN - 1] = '\0';
+    }
 }
 
 static void printLastEvent(void)
 {
-    printf("Последнее событие: %s\n", g_last_event[0] ? g_last_event : "(пока ничего)");
+    if (g_event_count == 0) {
+        printf("Последнее событие: (пока ничего)\n");
+        return;
+    }
+    printf("Последнее событие:\n");
+    for (int i = 0; i < g_event_count; i++)
+        printf("  %s\n", g_event_log[i]);
 }
 
 static void appendAdventureDiary(int day, int floor, int resources, int monsters)
@@ -267,9 +288,9 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
 
         /* Генерация сущностей: количество зависит от площади карты */
         int area = (h - 2) * (w_map - 2);
-        int entCount = area / 18;
+        int entCount = area / 5;
         if (entCount < 3) entCount = 3;
-        if (entCount > 40) entCount = 40;
+        if (entCount > 80) entCount = 80;
 
         int actualEnts = 0;
         struct Entity* ents = createEntities(entCount, floor, h, w_map, &actualEnts);
@@ -309,7 +330,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 m->floor, m->width, m->height);
             printHUD(p, m, *day, *hour, w);
             printLastEvent();
-            printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | B - коробка | C - колонна | M - монстр | # - стена | @ - игрок\n",
+            printf("Под ногами: [%c] | U - вверх | D - выход (Q) | ^ - руна | B - коробка | P - плита | C - сундук | M - монстр | # - стена | @ - игрок\n",
                 underPlayer);
             printMap(m);
             printf("Ход (W - вверх, A - влево, S - вниз, D - вправо, Q - домой): ");
@@ -319,6 +340,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
 
             if (cmd[0] == 'Q' || cmd[0] == 'q' || strcmp(cmd, "Й") == 0 || strcmp(cmd, "й") == 0) {
                 if (underPlayer == CELL_DOWN) {
+                    clearscreen();
                     printf("Герой спустился по лестнице D и вернулся домой с %d этажа!\n", m->floor);
                     leaveTower = 1;
                 }
@@ -459,8 +481,90 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                         }
                     }
                 }
+                else if (ent->type == ENT_CHEST) {
+                    if (ent->is_mimic) {
+                        /* Мимик — ведём себя как с монстром */
+                        int playerDmg = calcDamage(p->attack, ent->defense);
+                        ent->hp -= playerDmg;
+
+                        char ev[160];
+                        snprintf(ev, sizeof(ev), "Мимик! Удар: -%d HP (у мимика %d/%d)",
+                            playerDmg, ent->hp > 0 ? ent->hp : 0, ent->max_hp);
+                        setLastEvent(ev);
+                        printf("%s\n", ev);
+
+                        if (ent->hp <= 0) {
+                            ent->alive = 0;
+                            m->cells[nextY][nextX] = CELL_EMPTY;
+                            monstersDefeated++;
+
+                            int reward = rand_in_range(10, 25);
+                            p->gold += reward;
+                            printf("Мимик побеждён! +%d золота\n", reward);
+
+                            if (rand_in_range(1, 100) <= 60) {
+                                int drop = ent->drop_item_id;
+                                if (addItemToInventory(p, drop)) {
+                                    snprintf(ev, sizeof(ev), "Трофей мимика: %s", item_names[drop]);
+                                    setLastEvent(ev);
+                                    printf("%s\n", ev);
+                                }
+                                else {
+                                    setLastEvent("Рюкзак полон!");
+                                    printf("Рюкзак полон!\n");
+                                }
+                            }
+                        }
+                        else {
+                            int monsterDmg = calcDamage(ent->attack, p->defense);
+                            p->hp -= monsterDmg;
+                            snprintf(ev, sizeof(ev), "Мимик нанёс -%d HP (у вас %d/%d)",
+                                monsterDmg, p->hp > 0 ? p->hp : 0, p->max_hp);
+                            setLastEvent(ev);
+                            printf("%s\n", ev);
+
+                            if (p->hp <= 0) {
+                                printf("!!! Герой погиб !!!\n");
+                                emergency = 1;
+                                break;
+                            }
+                        }
+                    }
+                    else {
+                        /* Обычный сундук: 70% — клад */
+                        if (rand_in_range(1, 100) <= 70) {
+                            int goldGain = rand_in_range(10, 30);
+                            p->gold += goldGain;
+                            p->hp += 10;
+                            if (p->hp > p->max_hp) p->hp = p->max_hp;
+
+                            char ev[160];
+                            snprintf(ev, sizeof(ev), "Клад! +%d золота, +10 HP", goldGain);
+                            setLastEvent(ev);
+                            printf("%s\n", ev);
+
+                            int drop = ent->drop_item_id;
+                            if (addItemToInventory(p, drop)) {
+                                snprintf(ev, sizeof(ev), "Редкий предмет: %s", item_names[drop]);
+                                setLastEvent(ev);
+                                printf("%s\n", ev);
+                            }
+                            else {
+                                setLastEvent("Рюкзак полон!");
+                                printf("Рюкзак полон!\n");
+                            }
+                        }
+                        else {
+                            printf("Сундук оказался пуст.\n");
+                            setLastEvent("Сундук пуст.");
+                        }
+
+                        ent->alive = 0;
+                        m->cells[nextY][nextX] = CELL_EMPTY;
+                    }
+                }
                 else {
-                    /* Добыча ресурса (B или C): прочность уменьшается на attack */
+                    /* Добыча ресурса (B или P): прочность уменьшается на attack */
                     ent->hp -= p->attack;
                     char ev[160];
                     snprintf(ev, sizeof(ev), "Добыча %c: -%d прочности (осталось %d)",
