@@ -54,6 +54,8 @@ int savePlayer(struct Player* p)
     for (int i = 0; i < INV_SLOTS; i++)
         fprintf(f, "inv%d=%d\n", i, p->inventory[i]);
 
+    fprintf(f, "godmode=%d\n", p->godmode);
+
     fprintf(f, "stats_total_steps=%d\n", p->stats.total_steps);
     fprintf(f, "stats_resources_collected=%d\n", p->stats.resources_collected);
     fprintf(f, "stats_monsters_defeated=%d\n", p->stats.monsters_defeated);
@@ -138,6 +140,9 @@ struct Player* loadPlayerFromFile(const char* filename)
         if (p->inventory[i] < 0 || p->inventory[i] >= MAX_ITEMS)
             p->inventory[i] = ITEM_NONE;
     }
+
+    if (!getInt(f, "godmode", &p->godmode))
+        p->godmode = 0;
 
     initStats(&p->stats);
     getInt(f, "stats_total_steps", &p->stats.total_steps);

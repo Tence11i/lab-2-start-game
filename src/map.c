@@ -235,6 +235,11 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
 {
     if (p == NULL || w == NULL) return;
 
+    if (p->godmode) {
+        p->hp = p->max_hp;
+        p->stamina = p->max_stamina;
+    }
+
     if (p->stamina <= 0) {
         printf("Нет выносливости для похода!\n");
         return;
@@ -440,7 +445,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 else if (ent->type == ENT_MONSTER) {
                     /* Стычка: обмен ударами, бой до победы или обморока */
                     int playerDmg = calcDamage(p->attack, ent->defense);
-                    if (playerDmg > p->stats.max_damage_dealt)
+                    if (!p->godmode && playerDmg > p->stats.max_damage_dealt)
                         p->stats.max_damage_dealt = playerDmg;
                     ent->hp -= playerDmg;
 
@@ -475,9 +480,10 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     }
                     else {
                         int monsterDmg = calcDamage(ent->attack, p->defense);
-                        if (monsterDmg > p->stats.max_damage_taken)
+                        if (!p->godmode && monsterDmg > p->stats.max_damage_taken)
                             p->stats.max_damage_taken = monsterDmg;
                         p->hp -= monsterDmg;
+                        if (p->godmode) p->hp = p->max_hp;
                         snprintf(ev, sizeof(ev), "Монстр нанёс -%d HP (у вас %d/%d)",
                             monsterDmg, p->hp > 0 ? p->hp : 0, p->max_hp);
                         setLastEvent(ev);
@@ -494,7 +500,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     if (ent->is_mimic) {
                         /* Мимик — ведём себя как с монстром */
                         int playerDmg = calcDamage(p->attack, ent->defense);
-                        if (playerDmg > p->stats.max_damage_dealt)
+                        if (!p->godmode && playerDmg > p->stats.max_damage_dealt)
                             p->stats.max_damage_dealt = playerDmg;
                         ent->hp -= playerDmg;
 
@@ -529,9 +535,10 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                         }
                         else {
                             int monsterDmg = calcDamage(ent->attack, p->defense);
-                            if (monsterDmg > p->stats.max_damage_taken)
+                            if (!p->godmode && monsterDmg > p->stats.max_damage_taken)
                                 p->stats.max_damage_taken = monsterDmg;
                             p->hp -= monsterDmg;
+                            if (p->godmode) p->hp = p->max_hp;
                             snprintf(ev, sizeof(ev), "Мимик нанёс -%d HP (у вас %d/%d)",
                                 monsterDmg, p->hp > 0 ? p->hp : 0, p->max_hp);
                             setLastEvent(ev);
@@ -606,6 +613,11 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     }
                 }
 
+                if (p->godmode) {
+                    p->hp = p->max_hp;
+                    p->stamina = p->max_stamina;
+                }
+
                 if (p->stamina <= 0) {
                     printf("\n!!! Герой падает без сил (выносливость 0) !!!\n");
                     emergency = 1;
@@ -624,10 +636,12 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
             if (target == CELL_UP) {
                 printf("Вы нашли лестницу вверх и поднимаетесь на этаж %d!\n", m->floor + 1);
                 double floorTime = (double)(clock() - floorStart) / CLOCKS_PER_SEC;
-                if (p->stats.min_floor_time < 0.0 || floorTime < p->stats.min_floor_time)
-                    p->stats.min_floor_time = floorTime;
+                if (!p->godmode) {
+                    if (p->stats.min_floor_time < 0.0 || floorTime < p->stats.min_floor_time)
+                        p->stats.min_floor_time = floorTime;
+                }
                 floor++;
-                if (floor > p->stats.max_floor)
+                if (!p->godmode && floor > p->stats.max_floor)
                     p->stats.max_floor = floor;
                 nextFloor = 1;
                 if (floor > 1) {
@@ -669,6 +683,11 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
             else {
                 underPlayer = target;
                 m->cells[playerY][playerX] = CELL_PLAYER;
+            }
+
+            if (p->godmode) {
+                p->hp = p->max_hp;
+                p->stamina = p->max_stamina;
             }
 
             if (p->stamina <= 0) {

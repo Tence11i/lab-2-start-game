@@ -59,7 +59,7 @@ void items_id(void)
         "5 - Золото \n6 - Алмаз \n7 - Монета \n8 - Факел \n9 - Коса \n\n");
 }
 
-struct Player* createPlayer(void)
+struct Player* createPlayerNamed(const char* name)
 {
     struct Player* p = (struct Player*)malloc(sizeof(struct Player));
     if (p == NULL) {
@@ -67,11 +67,17 @@ struct Player* createPlayer(void)
         return NULL;
     }
 
-    printf("Ваше имя: ");
-    readLine(p->name, sizeof(p->name));
-    while (strlen(p->name) == 0 && !feof(stdin)) {
-        printf("Имя не должно быть пустым!\nВаше имя: ");
+    if (name != NULL && name[0] != '\0') {
+        strncpy(p->name, name, sizeof(p->name) - 1);
+        p->name[sizeof(p->name) - 1] = '\0';
+    }
+    else {
+        printf("Ваше имя: ");
         readLine(p->name, sizeof(p->name));
+        while (strlen(p->name) == 0 && !feof(stdin)) {
+            printf("Имя не должно быть пустым!\nВаше имя: ");
+            readLine(p->name, sizeof(p->name));
+        }
     }
 
     p->max_hp = 100;
@@ -85,6 +91,7 @@ struct Player* createPlayer(void)
     p->y = 0;
     p->attack = 5;
     p->defense = 2;
+    p->godmode = 0;
 
     initStats(&p->stats);
     p->stats.created_at = time(NULL);
@@ -95,6 +102,11 @@ struct Player* createPlayer(void)
 
     printf("\nПерсонаж \"%s\" создан!\n", p->name);
     return p;
+}
+
+struct Player* createPlayer(void)
+{
+    return createPlayerNamed(NULL);
 }
 
 void destroyPlayer(struct Player** p)

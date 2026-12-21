@@ -176,17 +176,35 @@ int main(int argc, char* argv[])
     SetConsoleOutputCP(65001);
     SetConsoleCP(65001);
 
+    struct CliOptions cli;
+    if (!parseCli(argc, argv, &cli)) {
+        printf("\nЗапуск отменён. Используйте --help для справки.\n");
+        return 1;
+    }
+    if (cli.want_help) {
+        printCliHelp();
+        return 0;
+    }
+
     loadItemNames(item_names, "items.txt");
-    srand((unsigned int)time(NULL));
+    if (cli.has_seed) {
+        srand(cli.seed);
+        printf("Зерно генератора зафиксировано: %u\n", cli.seed);
+    }
+    else {
+        srand((unsigned int)time(NULL));
+    }
     initWeather(&g_weather);
 
     struct Player* player = NULL;
 
-    if (argc > 1) {
-        printf("Загружаем профиль из файла: %s\n", argv[1]);
-        player = loadPlayerFromFile(argv[1]);
+    if (cli.load_file != NULL) {
+        printf("Загружаем профиль из файла: %s\n", cli.load_file);
+        player = loadPlayerFromFile(cli.load_file);
         if (player == NULL)
             printf("Не удалось загрузить профиль, запуск в обычном режиме.\n");
+        else if (cli.godmode)
+            player->godmode = 1;
     }
 
     int choice;
@@ -219,7 +237,14 @@ int main(int argc, char* argv[])
                     }
                     destroyPlayer(&player);
                 }
-                player = createPlayer();
+                if (cli.has_name)
+                    player = createPlayerNamed(cli.name);
+                else
+                    player = createPlayer();
+                if (player != NULL && cli.godmode) {
+                    player->godmode = 1;
+                    printf("Режим --godmode активен: бесконечные HP/выносливость, рекорды не сохраняются.\n");
+                }
                 break;
 
             case MENU_LOAD:
@@ -230,6 +255,8 @@ int main(int argc, char* argv[])
                         if (player != NULL)
                             destroyPlayer(&player);
                         player = loaded;
+                        if (cli.godmode)
+                            player->godmode = 1;
                     }
                 }
                 break;

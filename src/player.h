@@ -49,6 +49,7 @@ struct Player {
     int attack;
     int defense;
     int inventory[INV_SLOTS];
+    int godmode;
 
     /* Время */
     int current_day;
@@ -61,6 +62,7 @@ struct Player {
 extern char item_names[MAX_ITEMS][MAX_NAME_LEN];
 
 struct Player* createPlayer(void);
+struct Player* createPlayerNamed(const char* name);
 void destroyPlayer(struct Player** p);
 
 void showPlayerCard(struct Player* p, int day, int hour);
