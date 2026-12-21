@@ -19,7 +19,8 @@ enum MenuOption {
     MENU_INVENTORY = 4,
     MENU_DIARY = 5,
     MENU_VILLAGERS = 6,
-    MENU_ADVENTURE = 7
+    MENU_ADVENTURE = 7,
+    MENU_STATS = 8
 };
 
 enum InvMenu {
@@ -150,6 +151,7 @@ static void printMenu(struct Player* p)
     printf(" 5. Записать состояние в дневник фермера.\n");
     printf(" 6. Проверить расположение жителей.\n");
     printf(" 7. Отправиться в приключение.\n");
+    printf(" 8. Показать статистику.\n");
     printf(" 0. Выход.\n\n");
 }
 
@@ -277,6 +279,12 @@ int main(void)
                 break;
             }
             startAdventure(player, &player->current_day, &player->current_hour, &g_weather);
+            break;
+
+        case MENU_STATS:
+            clearscreen();
+            if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
+            showStats(player);
             break;
 
         default:

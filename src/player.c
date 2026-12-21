@@ -76,8 +76,8 @@ struct Player* createPlayer(void)
 
     p->max_hp = 100;
     p->hp = 100;
-    p->max_stamina = 50;
-    p->stamina = 50;
+    p->max_stamina = 100;
+    p->stamina = 100;
     p->gold = 0;
     p->current_day = 1;
     p->current_hour = 8;
@@ -85,6 +85,9 @@ struct Player* createPlayer(void)
     p->y = 0;
     p->attack = 5;
     p->defense = 2;
+
+    initStats(&p->stats);
+    p->stats.created_at = time(NULL);
 
     for (int i = 0; i < INV_SLOTS; i++) p->inventory[i] = 0;
     p->inventory[0] = 1;
@@ -98,6 +101,7 @@ void destroyPlayer(struct Player** p)
 {
     if (p == NULL || *p == NULL) return;
     printf("Удаляем персонажа \"%s\"\n", (*p)->name);
+    showStats(*p);
     free(*p);
     *p = NULL;
 }
@@ -346,4 +350,48 @@ void sleepPlayer(struct Player* p)
         extern struct Weather g_weather;
         printWeather(&g_weather);
     }
+}
+
+void initStats(struct Stats* s)
+{
+    if (s == NULL) return;
+    s->total_steps = 0;
+    s->resources_collected = 0;
+    s->monsters_defeated = 0;
+    s->max_floor = 0;
+    s->max_damage_dealt = 0;
+    s->max_damage_taken = 0;
+    s->min_floor_time = -1.0;
+    s->total_time = 0.0;
+    s->created_at = time(NULL);
+}
+
+void showStats(struct Player* p)
+{
+    if (p == NULL) {
+        printf("Персонаж ещё не создан!\n");
+        return;
+    }
+
+    struct Stats* s = &p->stats;
+
+    /* Актуальное суммарное время с момента создания */
+    s->total_time = difftime(time(NULL), s->created_at);
+
+    printf("\n==== Статистика ====\n");
+    printf("Имя: %s\n", p->name);
+    printf("Всего шагов в походах: %d\n", s->total_steps);
+    printf("Добыто ресурсов (B/P/+): %d\n", s->resources_collected);
+    printf("Побеждено монстров (M): %d\n", s->monsters_defeated);
+    printf("Максимальный этаж: %d\n", s->max_floor);
+    printf("Макс. нанесённый урон: %d\n", s->max_damage_dealt);
+    printf("Макс. полученный урон: %d\n", s->max_damage_taken);
+
+    if (s->min_floor_time < 0.0)
+        printf("Мин. время этажа: (ещё не проходили)\n");
+    else
+        printf("Мин. время этажа: %.1f сек\n", s->min_floor_time);
+
+    printf("Суммарное время в игре: %.1f сек (%.1f мин)\n",
+        s->total_time, s->total_time / 60.0);
 }

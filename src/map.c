@@ -247,6 +247,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
     int floor = 1;
     int resourcesCollected = 0;
     int monstersDefeated = 0;
+    clock_t advStart = clock();
 
     while (1) {
         int h, w_map;
@@ -321,6 +322,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
         int nextFloor = 0;
         int leaveTower = 0;
         int emergency = 0;
+        clock_t floorStart = clock();   /* старт таймера этажа */
 
         while (!nextFloor && !leaveTower && !emergency) {
             clearscreen();
@@ -417,12 +419,14 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     playerX = nextX;
                     p->x = playerX;
                     p->y = playerY;
+                    p->stats.total_steps++;
                     underPlayer = CELL_EMPTY;
 
                     p->hp += ent->heal_hp;
                     if (p->hp > p->max_hp) p->hp = p->max_hp;
                     p->stamina += ent->heal_stamina;
                     if (p->stamina > p->max_stamina) p->stamina = p->max_stamina;
+                    p->stats.resources_collected++;
 
                     ent->alive = 0;
                     m->cells[playerY][playerX] = CELL_PLAYER;
@@ -436,6 +440,8 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                 else if (ent->type == ENT_MONSTER) {
                     /* Стычка: обмен ударами, бой до победы или обморока */
                     int playerDmg = calcDamage(p->attack, ent->defense);
+                    if (playerDmg > p->stats.max_damage_dealt)
+                        p->stats.max_damage_dealt = playerDmg;
                     ent->hp -= playerDmg;
 
                     char ev[160];
@@ -448,6 +454,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                         ent->alive = 0;
                         m->cells[nextY][nextX] = CELL_EMPTY;
                         monstersDefeated++;
+                        p->stats.monsters_defeated++;
 
                         int reward = rand_in_range(5, 15);
                         p->gold += reward;
@@ -468,6 +475,8 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     }
                     else {
                         int monsterDmg = calcDamage(ent->attack, p->defense);
+                        if (monsterDmg > p->stats.max_damage_taken)
+                            p->stats.max_damage_taken = monsterDmg;
                         p->hp -= monsterDmg;
                         snprintf(ev, sizeof(ev), "Монстр нанёс -%d HP (у вас %d/%d)",
                             monsterDmg, p->hp > 0 ? p->hp : 0, p->max_hp);
@@ -485,6 +494,8 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                     if (ent->is_mimic) {
                         /* Мимик — ведём себя как с монстром */
                         int playerDmg = calcDamage(p->attack, ent->defense);
+                        if (playerDmg > p->stats.max_damage_dealt)
+                            p->stats.max_damage_dealt = playerDmg;
                         ent->hp -= playerDmg;
 
                         char ev[160];
@@ -497,6 +508,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                             ent->alive = 0;
                             m->cells[nextY][nextX] = CELL_EMPTY;
                             monstersDefeated++;
+                            p->stats.monsters_defeated++;
 
                             int reward = rand_in_range(10, 25);
                             p->gold += reward;
@@ -517,6 +529,8 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                         }
                         else {
                             int monsterDmg = calcDamage(ent->attack, p->defense);
+                            if (monsterDmg > p->stats.max_damage_taken)
+                                p->stats.max_damage_taken = monsterDmg;
                             p->hp -= monsterDmg;
                             snprintf(ev, sizeof(ev), "Мимик нанёс -%d HP (у вас %d/%d)",
                                 monsterDmg, p->hp > 0 ? p->hp : 0, p->max_hp);
@@ -576,6 +590,7 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
                         ent->alive = 0;
                         m->cells[nextY][nextX] = CELL_EMPTY;
                         resourcesCollected++;
+                        p->stats.resources_collected++;
 
                         int drop = ent->drop_item_id;
                         if (addItemToInventory(p, drop)) {
@@ -604,10 +619,16 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
             playerX = nextX;
             p->x = playerX;
             p->y = playerY;
+            p->stats.total_steps++;
 
             if (target == CELL_UP) {
                 printf("Вы нашли лестницу вверх и поднимаетесь на этаж %d!\n", m->floor + 1);
+                double floorTime = (double)(clock() - floorStart) / CLOCKS_PER_SEC;
+                if (p->stats.min_floor_time < 0.0 || floorTime < p->stats.min_floor_time)
+                    p->stats.min_floor_time = floorTime;
                 floor++;
+                if (floor > p->stats.max_floor)
+                    p->stats.max_floor = floor;
                 nextFloor = 1;
                 if (floor > 1) {
                     changeWeather(w);
@@ -673,11 +694,13 @@ void startAdventure(struct Player* p, int* day, int* hour, struct Weather* w)
             *hour = 8;
             restPlayer(p);
             appendAdventureDiary(*day, floor, resourcesCollected, monstersDefeated);
+            p->stats.total_time += (double)(clock() - advStart) / CLOCKS_PER_SEC;
             break;
         }
 
         if (leaveTower) {
             appendAdventureDiary(*day, floor, resourcesCollected, monstersDefeated);
+            p->stats.total_time += (double)(clock() - advStart) / CLOCKS_PER_SEC;
             break;
         }
     }
