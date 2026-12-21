@@ -30,9 +30,13 @@ struct Player {
     int max_stamina;
     int gold;
     int x, y;
-    int attack;      /* базовая сила удара */
-    int defense;     /* базовая защита */
+    int attack;
+    int defense;
     int inventory[INV_SLOTS];
+
+    /* Время */
+    int current_day;
+    int current_hour;
 };
 
 extern char item_names[MAX_ITEMS][MAX_NAME_LEN];
@@ -52,5 +56,10 @@ void restPlayer(struct Player* p);
 void fillDefaultNames(char names[MAX_ITEMS][MAX_NAME_LEN]);
 int  loadItemNames(char names[MAX_ITEMS][MAX_NAME_LEN], const char* filename);
 void items_id(void);
+
+/* Время (перенесено из main.c) */
+void showTime(struct Player* p);
+void waitTime(struct Player* p);
+void sleepPlayer(struct Player* p);
 
 #endif

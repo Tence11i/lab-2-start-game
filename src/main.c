@@ -36,73 +36,18 @@ enum TimeMenu {
     MENU_REST = 3
 };
 
-int current_day = 1;
-int current_hour = 8;
 struct Weather g_weather;
-/* ---------- Время ---------- */
 
-static void showTime(void)
-{
-    printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
-}
-
-/* Ждать: промотать вперёд, но не дальше ближайших 02:00 */
-static void waitTime(void)
-{
-    printf("\nСколько часов ждать? (минимум 1)\n");
-    int hours = safeInt();
-    if (hours < 1) {
-        printf("Нужно подождать хотя бы 1 час.\n");
-        return;
-    }
-
-    /* Сколько часов осталось до 02:00 */
-    int now = current_hour;
-    int maxWait;
-    if (now < 2) {
-        maxWait = 2 - now;            /* до 02:00 сегодня */
-    }
-    else if (now >= 2 && now < 8) {
-        printf("Сейчас ночь, фермер должен спать!\n");
-        return;
-    }
-    else {
-        maxWait = (24 - now) + 2;     /* до 02:00 следующего дня */
-    }
-
-    if (hours > maxWait) {
-        printf("Нельзя ждать дальше 02:00 ночи! Максимум можно подождать %d ч.\n", maxWait);
-        hours = maxWait;
-    }
-
-    int dayBefore = current_day;
-    current_hour += hours;
-    while (current_hour >= 24) {
-        current_hour -= 24;
-        current_day++;
-    }
-    if (current_day != dayBefore)
-        changeWeather(&g_weather);
-
-    printf("\nТекущее время: День %d, %d : 00 \n", current_day, current_hour);
-    printWeather(&g_weather);
-}
-
-/* Лечь спать: следующий день, 8:00, полное восстановление */
-static void sleepPlayer(struct Player* p)
-{
-    current_day++;
-    current_hour = 8;
-    changeWeather(&g_weather);
-    restPlayer(p);
-    printf("\nФермер проснулся! День %d, 8:00\n", current_day);
-    printWeather(&g_weather);
-}
 
 /* ---------- Жители ---------- */
 
-static void checkVillagers(void)
+static void checkVillagers(struct Player* p)
 {
+    if (p == NULL) {
+        printf("Персонаж ещё не создан!\n");
+        return;
+    }
+
     FILE* f = fopen("input.txt", "r");
     if (f == NULL) {
         printf("\nОшибка: не удалось открыть файл input.txt\n");
@@ -140,10 +85,10 @@ static void checkVillagers(void)
 
         int is_active = 0;
         if (start_h <= end_h) {
-            if (current_hour >= start_h && current_hour < end_h) is_active = 1;
+            if (p->current_hour >= start_h && p->current_hour < end_h) is_active = 1;
         }
         else {
-            if (current_hour >= start_h || current_hour < end_h) is_active = 1;
+            if (p->current_hour >= start_h || p->current_hour < end_h) is_active = 1;
         }
 
         if (is_active) {
@@ -159,8 +104,8 @@ static void checkVillagers(void)
         return;
     }
 
-    fprintf(fout, "Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
-    printf("Сводка по деревне (День %d, %d:00):\n", current_day, current_hour);
+    fprintf(fout, "Сводка по деревне (День %d, %d:00):\n", p->current_day, p->current_hour);
+    printf("Сводка по деревне (День %d, %d:00):\n", p->current_day, p->current_hour);
     for (int i = 0; i < npc_count; i++) {
         fprintf(fout, "%s — %s\n", npc_names[i], npc_locations[i]);
         printf("%s — %s\n", npc_names[i], npc_locations[i]);
@@ -250,7 +195,7 @@ int main(void)
                 printf("Персонаж ещё не создан!\n");
                 break;
             }
-            showPlayerCard(player, current_day, current_hour);
+            showPlayerCard(player, player->current_day, player->current_hour);
             break;
 
         case MENU_TIME:
@@ -262,12 +207,12 @@ int main(void)
             {
             case MENU_SHOWTIME:
                 clearscreen();
-                showTime();
+                showTime(player);
                 break;
             case MENU_WAIT:
                 clearscreen();
                 if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
-                waitTime();
+                waitTime(player);
                 break;
             case MENU_REST:
                 clearscreen();
@@ -317,12 +262,12 @@ int main(void)
         case MENU_DIARY:
             clearscreen();
             if (player == NULL) { printf("Персонаж ещё не создан!\n"); break; }
-            write_diary(player, current_day, current_hour);
+            write_diary(player, player->current_day, player->current_hour);
             break;
 
         case MENU_VILLAGERS:
             clearscreen();
-            checkVillagers();
+            checkVillagers(player);
             break;
 
         case MENU_ADVENTURE:
@@ -331,7 +276,7 @@ int main(void)
                 printf("Сначала создайте персонажа!\n");
                 break;
             }
-            startAdventure(player, &current_day, &current_hour, &g_weather);
+            startAdventure(player, &player->current_day, &player->current_hour, &g_weather);
             break;
 
         default:

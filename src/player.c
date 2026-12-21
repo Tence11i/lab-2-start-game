@@ -1,5 +1,6 @@
 #include "player.h"
 #include "utils.h"
+#include "map.h"
 
 #define LINE_LEN 128
 
@@ -78,6 +79,8 @@ struct Player* createPlayer(void)
     p->max_stamina = 50;
     p->stamina = 50;
     p->gold = 0;
+    p->current_day = 1;
+    p->current_hour = 8;
     p->x = 0;
     p->y = 0;
     p->attack = 5;
@@ -94,7 +97,7 @@ struct Player* createPlayer(void)
 void destroyPlayer(struct Player** p)
 {
     if (p == NULL || *p == NULL) return;
-    printf("Удаляем персонажа \"%s\"\n", (*p)->name, (void*)(*p));
+    printf("Удаляем персонажа \"%s\"\n", (*p)->name);
     free(*p);
     *p = NULL;
 }
@@ -267,4 +270,80 @@ void restPlayer(struct Player* p)
     p->stamina = p->max_stamina;
     printf("Фермер отдохнул: HP %d/%d, выносливость %d/%d\n",
         p->hp, p->max_hp, p->stamina, p->max_stamina);
+}
+
+void showTime(struct Player* p)
+{
+    if (p == NULL) return;
+    printf("\nТекущее время: День %d, %d : 00 \n", p->current_day, p->current_hour);
+}
+
+/* Ждать: промотать вперёд, но не дальше ближайших 02:00 */
+void waitTime(struct Player* p)
+{
+    if (p == NULL) return;
+
+    printf("\nСколько часов ждать? (минимум 1)\n");
+    int hours = safeInt();
+    if (hours < 1) {
+        printf("Нужно подождать хотя бы 1 час.\n");
+        return;
+    }
+
+    int now = p->current_hour;
+    int maxWait;
+    if (now < 2) {
+        maxWait = 2 - now;
+    }
+    else if (now >= 2 && now < 8) {
+        printf("Сейчас ночь, фермер должен спать!\n");
+        return;
+    }
+    else {
+        maxWait = (24 - now) + 2;
+    }
+
+    if (hours > maxWait) {
+        printf("Нельзя ждать дальше 02:00 ночи! Максимум можно подождать %d ч.\n", maxWait);
+        hours = maxWait;
+    }
+
+    int dayBefore = p->current_day;
+    p->current_hour += hours;
+    while (p->current_hour >= 24) {
+        p->current_hour -= 24;
+        p->current_day++;
+    }
+
+    if (p->current_day != dayBefore) {
+        extern struct Weather g_weather;
+        changeWeather(&g_weather);
+    }
+
+    printf("\nТекущее время: День %d, %d : 00 \n", p->current_day, p->current_hour);
+    {
+        extern struct Weather g_weather;
+        printWeather(&g_weather);
+    }
+}
+
+/* Лечь спать: следующий день, 8:00, полное восстановление */
+void sleepPlayer(struct Player* p)
+{
+    if (p == NULL) return;
+
+    p->current_day++;
+    p->current_hour = 8;
+
+    {
+        extern struct Weather g_weather;
+        changeWeather(&g_weather);
+    }
+
+    restPlayer(p);
+    printf("\nФермер проснулся! День %d, 8:00\n", p->current_day);
+    {
+        extern struct Weather g_weather;
+        printWeather(&g_weather);
+    }
 }
